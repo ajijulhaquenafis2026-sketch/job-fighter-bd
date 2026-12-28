@@ -81,7 +81,9 @@ app.use(express.json({ limit: '2mb' }));
 // Additive only: no API/auth/data behaviour changes. Icons are decoded from
 // base64 text in icons.js because the GitHub snapshot push cannot carry PNGs.
 const iconBuffers = {
+  'icon-144.png': Buffer.from(ICONS.icon144, 'base64'),
   'icon-192.png': Buffer.from(ICONS.icon192, 'base64'),
+  'icon-384.png': Buffer.from(ICONS.icon384, 'base64'),
   'icon-512.png': Buffer.from(ICONS.icon512, 'base64'),
   'icon-maskable-512.png': Buffer.from(ICONS.maskable512, 'base64'),
   'apple-touch-icon.png': Buffer.from(ICONS.appleTouch, 'base64'),
@@ -89,10 +91,10 @@ const iconBuffers = {
 app.get('/icons/:name', (req, res) => {
   const buf = iconBuffers[req.params.name];
   if (!buf) return res.status(404).send('not found');
-  res.type('image/png').set('Cache-Control', 'public, max-age=604800').send(buf);
+  res.type('image/png').set('Cache-Control', 'public, max-age=31536000, immutable').send(buf);
 });
 app.get('/manifest.webmanifest', (req, res) => {
-  res.type('application/manifest+json').set('Cache-Control', 'public, max-age=3600')
+  res.type('application/manifest+json').set('Cache-Control', 'public, max-age=0, must-revalidate')
     .sendFile(path.join(__dirname, 'public', 'manifest.webmanifest'));
 });
 app.get('/sw.js', (req, res) => {

@@ -46,7 +46,8 @@ function installBtnHTML() {
     <button class="install-btn" data-install>📱 হোম স্ক্রিনে অ্যাড করো</button>
     <div class="install-help" hidden>
       <b>কীভাবে অ্যাড করবে:</b><br>
-      ১) Chrome ব্রাউজারে উপরের ডানদিকের <b>⋮ মেনু</b>তে চাপ দাও<br>
+      ⚠️ <b>Chrome ব্রাউজার ব্যবহার করো</b> — Opera Mini দিয়ে অ্যাড করলে লোগোর আইকন আসবে না, সাধারণ আইকন দেখাবে।<br>
+      ১) Chrome ব্রাউজারে এই পেজ খুলে উপরের ডানদিকের <b>⋮ মেনু</b>তে চাপ দাও<br>
       ২) <b>“Add to Home screen”</b> / <b>“Install app”</b> (হোম স্ক্রিনে যোগ করো) বেছে নাও<br>
       ৩) <b>“Add” / “Install”</b> চাপলেই হোম স্ক্রিনে Job Fighter BD আইকন চলে আসবে 🎉<br>
       <span class="muted">iPhone হলে Safari-তে Share (⬆️) → “Add to Home Screen” চাপো।</span>
