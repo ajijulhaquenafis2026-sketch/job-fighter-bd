@@ -359,6 +359,11 @@ function incomeChart() {
     <text x="${Math.min(X(today - 1) - 8, W - 86) + 39}" y="${Math.max(Y(last) - 34, 2) + 18}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">৳${bn(last)}</text></g>
     ${labels}</svg>`;
 }
+function adminAvatarHTML(big) {
+  const photo = adminData && adminData.admin && adminData.admin.photo;
+  return photo ? `<img class="adm-avatar${big ? ' big' : ''}" src="${photo}" alt="Admin">`
+               : `<span class="adm-avatar${big ? ' big' : ''}">AH</span>`;
+}
 async function viewAdmin() {
   try { adminData = await api('/api/admin/dashboard', {}, true); }
   catch { return viewAdminLogin(); }
@@ -451,6 +456,15 @@ async function viewAdmin() {
       <p>অ্যাডমিন নম্বর: <b>${esc(adminData.admin?.phone || cfg.payNumber)}</b><br>
       পেমেন্ট নম্বর (বিকাশ/নগদ): <b>${esc(cfg.payNumber)}</b><br>
       কোর্স ফি: <b>${bn(cfg.price)} টাকা</b> • মেয়াদ: <b>${bn(cfg.days)} দিন</b></p>
+      <h4 class="adm-subhead">📷 প্রোফাইলের ছবি</h4>
+      <div class="adm-photo-edit">
+        <span id="admPhotoPreview">${adminAvatarHTML(true)}</span>
+        <div><label>নিজের ছবি বেছে নাও</label><input id="admPhotoFile" type="file" accept="image/*">
+        <p class="muted">ছবি বাছলেই আগে প্রিভিউ দেখাবে; "ছবি সেভ করো" চাপলে সাইডবার ও উপরের হেডারে বসবে।</p>
+        <div class="row"><button id="admPhotoSave">ছবি সেভ করো</button>
+        ${adminData.admin?.photo ? '<button class="ghost" id="admPhotoRemove">ছবি সরাও</button>' : ''}</div>
+        <div id="admPhotoMsg"></div></div>
+      </div>
       <label>পুরনো পাসওয়ার্ড</label><input id="oldPw" type="password">
       <label>নতুন পাসওয়ার্ড</label><input id="newPw" type="password">
       <button id="chgPw">পাসওয়ার্ড বদলাও</button><div id="m"></div>
@@ -464,14 +478,14 @@ async function viewAdmin() {
       ${adminScenery()}
       <div class="adm-admin-chip">
         <button class="adm-bell" data-goto="payments" aria-label="পেন্ডিং রিকোয়েস্ট">🔔${pendingPays ? `<span class="adm-bell-badge">${bn(pendingPays)}</span>` : ''}</button>
-        <span class="adm-avatar">AH</span>
+        ${adminAvatarHTML(false)}
         <span class="adm-admin-name"><b>Ajijul Haque</b><small>Admin</small></span>
       </div>
     </header>
     <div class="adm-layout">
       <aside class="adm-sidebar">
-        <div class="adm-profile"><span class="adm-avatar big">AH</span>
-          <b>Ajijul Haque</b><span class="adm-role">✔️ Administrator</span></div>
+        <div class="adm-profile">${adminAvatarHTML(true)}
+          <b>Ajijul Haque</b><span class="adm-role">✔️ Administrator</span><button class="adm-photo-btn" data-goto="settings">📷 ছবি বদলাও</button></div>
         <nav class="adm-menu">
           ${ADMIN_MENU.map(([k, i, l]) => `<button data-tab="${k}" class="${adminTab === k ? 'sel' : ''}"><span>${i}</span>${l}${k === 'payments' && pendingPays ? `<em>${bn(pendingPays)}</em>` : ''}</button>`).join('')}
           <button id="out" class="adm-logout"><span>↩️</span>লগআউট</button>
@@ -497,6 +511,30 @@ async function viewAdmin() {
   if ($('#newSet')) $('#newSet').onclick = () => setForm(null);
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => setForm(adminData.examSets.find(e => e.id === b.dataset.edit)));
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (confirm('পরীক্ষাটি মুছে ফেলবে?')) { await api('/api/admin/exam-sets/' + b.dataset.del, { method: 'DELETE' }, true); viewAdmin(); } });
+  let pendingAdminPhoto = null;
+  const admFile = $('#admPhotoFile');
+  if (admFile) admFile.onchange = e => { const f = e.target.files[0]; if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { msg('#admPhotoMsg', 'ছবিটা বেশি বড়; ৮ MB-এর ছোট ছবি দাও'); return; }
+    const img = new Image();
+    img.onload = () => { const side = Math.min(img.width, img.height);
+      const c = document.createElement('canvas'); c.width = c.height = 400;
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400);
+      pendingAdminPhoto = c.toDataURL('image/jpeg', .85);
+      $('#admPhotoPreview').innerHTML = `<img class="adm-avatar big" src="${pendingAdminPhoto}" alt="প্রিভিউ">`;
+      msg('#admPhotoMsg', 'প্রিভিউ দেখাচ্ছে — ঠিক থাকলে "ছবি সেভ করো" চাপো', true);
+      URL.revokeObjectURL(img.src); };
+    img.onerror = () => msg('#admPhotoMsg', 'এই ফাইলটা ছবি হিসেবে পড়া গেল না');
+    img.src = URL.createObjectURL(f); };
+  if ($('#admPhotoSave')) $('#admPhotoSave').onclick = async () => {
+    if (!pendingAdminPhoto) { msg('#admPhotoMsg', 'আগে একটা ছবি বেছে নাও'); return; }
+    try { const d = await api('/api/admin/profile-photo', { body: { photo: pendingAdminPhoto } }, true);
+      adminData.admin.photo = d.photo; pendingAdminPhoto = null; viewAdmin(); }
+    catch (e) { msg('#admPhotoMsg', e.message); } };
+  if ($('#admPhotoRemove')) $('#admPhotoRemove').onclick = async () => {
+    if (!confirm('প্রোফাইলের ছবি সরিয়ে ফেলবে?')) return;
+    try { await api('/api/admin/profile-photo', { body: { photo: '' } }, true);
+      adminData.admin.photo = ''; viewAdmin(); }
+    catch (e) { msg('#admPhotoMsg', e.message); } };
   if ($('#chgPw')) $('#chgPw').onclick = async () => {
     try { await api('/api/admin/change-password', { body: { oldPassword: $('#oldPw').value, newPassword: $('#newPw').value } }, true); msg('#m', 'পাসওয়ার্ড বদলানো হয়েছে ✅', true); }
     catch (e) { msg('#m', e.message); }

@@ -282,6 +282,16 @@ app.post('/api/admin/change-password', async (req, res) => {
   if (String(req.body.newPassword || '').length < 6) return res.status(400).json({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে' });
   state.admin.passHash = hash(req.body.newPassword); await save(); res.json({ ok: true });
 });
+app.post('/api/admin/profile-photo', async (req, res) => {
+  if (!needAdmin(req, res)) return; // admin only; students get 401
+  const photo = String((req.body || {}).photo ?? '');
+  if (photo !== '' && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo))
+    return res.status(400).json({ error: 'শুধু ছবি (JPG/PNG/WebP) দেওয়া যাবে' });
+  if (photo.length > 700000) return res.status(413).json({ error: 'ছবিটা বেশি বড়; ছোট ছবি দাও' });
+  state.admin.photo = photo; // '' removes the photo, AH initials return
+  await save();
+  res.json({ ok: true, photo: state.admin.photo });
+});
 app.get('/api/admin/dashboard', (req, res) => {
   if (!needAdmin(req, res)) return;
   const students = state.students.map(pubStudent);
@@ -298,7 +308,7 @@ app.get('/api/admin/dashboard', (req, res) => {
       incomeMonth: approved.filter(p => (p.reviewedAt || p.created).startsWith(month)).reduce((a, p) => a + p.amount, 0),
       results: state.results.length,
     },
-    admin: { phone: state.admin ? state.admin.phone : null },
+    admin: { phone: state.admin ? state.admin.phone : null, photo: state.admin ? (state.admin.photo || '') : '' },
     students, payments, leaderboard: weeklyLeaderboard(),
     examSets: state.examSets.map(e => ({ ...e, count: e.questions.length })),
   });

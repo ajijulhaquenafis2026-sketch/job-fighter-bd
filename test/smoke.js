@@ -135,6 +135,23 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     mixed25.data.subject === 'mixed' && mixed25.data.questions.length === 25 && perBank.every(c => c >= 5));
   const examsList = await call('/api/exams', null, su.data.token);
   check('bank counts exposed for subject cards', examsList.data.banks && examsList.data.banks.mixed >= 200);
+  // Admin profile photo: admin-only, persists in dashboard, removable.
+  const tinyPhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==';
+  const stuPhotoTry = await call('/api/admin/profile-photo', { photo: tinyPhoto }, su.data.token);
+  check('student cannot set admin profile photo', stuPhotoTry.status === 401);
+  const badPhoto = await call('/api/admin/profile-photo', { photo: 'not-an-image' }, setup.data.token);
+  check('non-image admin photo rejected', badPhoto.status === 400);
+  const setPhoto = await call('/api/admin/profile-photo', { photo: tinyPhoto }, setup.data.token);
+  const dashPhoto = await call('/api/admin/dashboard', null, setup.data.token);
+  check('admin profile photo saved + returned in dashboard (persists)',
+    setPhoto.status === 200 && dashPhoto.data.admin.photo === tinyPhoto);
+  check('admin photo UI wired (preview/save/remove, sidebar+header avatar)',
+    appJs.includes('admPhotoFile') && appJs.includes('ছবি সেভ করো') && appJs.includes('ছবি বদলাও') &&
+    appJs.includes('adminAvatarHTML(true)') && appJs.includes('adminAvatarHTML(false)') &&
+    styleCss.includes('img.adm-avatar'));
+  const removePhoto = await call('/api/admin/profile-photo', { photo: '' }, setup.data.token);
+  const dashNoPhoto = await call('/api/admin/dashboard', null, setup.data.token);
+  check('admin profile photo removable (AH fallback)', removePhoto.status === 200 && dashNoPhoto.data.admin.photo === '');
   const set = await call('/api/admin/exam-sets', { title: 'লাইভ টেস্ট ১', subject: 'gk', durationMin: 5, negative: 0, status: 'live',
     questions: [{ q: 'রাজধানী কোনটি?', o: ['ঢাকা', 'খুলনা', 'বরিশাল', 'রংপুর'], a: 0, e: 'ঢাকা।' }] }, setup.data.token);
   check('admin creates live set', set.status === 200);

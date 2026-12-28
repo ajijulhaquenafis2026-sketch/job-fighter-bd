@@ -137,3 +137,9 @@ body.admin-mode .scene{display:none}
 .lb-photo{width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:middle}
 .lb-initial{display:inline-flex;align-items:center;justify-content:center;background:#e2f5e4}
 .lb-me{background:#fff7d6;font-weight:700}
+
+img.adm-avatar{object-fit:cover;padding:0}
+.adm-photo-btn{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:5px 14px;font-size:13px;cursor:pointer;width:auto}
+.adm-subhead{margin:18px 0 8px;color:#0d5c2e}
+.adm-photo-edit{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.adm-photo-edit>div{flex:1;min-width:220px}
