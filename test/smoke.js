@@ -57,10 +57,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v3', 
+  check('manifest + theme-color match splash green, SW cache v4', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v3'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v4') && swText.includes('isCode'));
   const styleCss = await (await fetch(B + '/style.css')).text();
   check('branded loading overlay (logo ring + লোড হচ্ছে + aria + finally hide)', 
     appJs.includes('loadingOverlay') && appJs.includes('লোড হচ্ছে') &&
@@ -100,9 +100,31 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     !appJs.includes('official-login') &&
     ['.scenic-login','.sl-sky','.sl-pill','.sl-card','.sl-dashed','.sl-wa','.sl-wave',
      '.scenic-login .install-btn','body.login-mode'].every(x => styleCss.includes(x)));
+  check('sign-in regression guards (PIN no admin-password autofill, eye, Enter, normalize, timeout, SW network-first code)',
+    appJs.includes('name="student-pin"') && appJs.includes('autocomplete="off"') &&
+    !appJs.includes('autocomplete="current-password"') &&
+    appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
+    appJs.includes('function normPhone') && appJs.includes('AbortController') &&
+    appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
+    swText.includes("job-fighter-bd-v4") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
+  // Regression: PENDING student can sign in and sees pending status (not bounced).
+  const pendLogin = await call('/api/login', { phone: '01812345678', pin: '1234' });
+  const pendMe = await call('/api/me', null, pendLogin.data.token);
+  const pendStatus = await call('/api/my-status', null, pendLogin.data.token);
+  check('pending sign-in succeeds and shows pending status',
+    pendLogin.status === 200 && pendLogin.data.student.status === 'pending' &&
+    pendMe.data.student.status === 'pending' && pendStatus.data.student.status === 'pending' &&
+    pendStatus.data.payments[0].status === 'pending');
+  // Regression: phone format variants (autofill +880, spaces, Bengali digits) sign in.
+  for (const [label, phone, pin] of [['+880', '+8801812345678', '1234'], ['880', '8801812345678', '1234'],
+      ['spaces/dashes', '01812-345 678', '1234'], ['bengali digits', '০১৮১২৩৪৫৬৭৮', '১২৩৪'],
+      ['pin as number', '01812345678', 1234]]) {
+    const r = await call('/api/login', { phone, pin });
+    check(`pending sign-in with ${label} phone/PIN format`, r.status === 200 && r.data.student.status === 'pending');
+  }
   const dup = await call('/api/signup', { name: 'x', phone: '01912345678', pin: '1234', method: 'Nagad', sender: '01912345678', trxid: 'TESTTRX001' });
   check('duplicate TrxID blocked', dup.status === 400);
   const blocked = await call('/api/exams/start', { subject: 'gk', count: 10 }, su.data.token);
@@ -136,6 +158,15 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     relogin.status === 200 && relogin.data.student.status === 'active' && !!relogin.data.student.expiry);
   const examAgain = await call('/api/exams/start', { subject: 'gk', count: 10 }, relogin.data.token);
   check('exam allowed after re-login without re-accept', examAgain.status === 200 && examAgain.data.questions.length === 10);
+  const activeFmt = await call('/api/login', { phone: '+880 1812-345678', pin: '১২৩৪' });
+  const activeExams = await call('/api/exams', null, activeFmt.data.token);
+  check('active sign-in (+880 format) reaches home/exam list',
+    activeFmt.status === 200 && activeFmt.data.student.status === 'active' && activeExams.status === 200);
+  const fmtSignup = await call('/api/signup', { name: 'ফরম্যাট টেস্ট', phone: '+8801912345678', pin: '0123', method: 'Nagad', sender: '০১৯১২৩৪৫৬৭৮', trxid: 'TESTTRXFMT' });
+  const fmtLogin = await call('/api/login', { phone: '01912345678', pin: '0123' });
+  check('signup with +880 phone stores canonical number; leading-zero PIN signs in',
+    fmtSignup.status === 200 && fmtSignup.data.student.phone === '01912345678' &&
+    fmtLogin.status === 200 && fmtLogin.data.student.status === 'pending');
   const expiryBefore = relogin.data.student.expiry;
   const reapprove = await call('/api/admin/review', { paymentId: dash.data.payments[0].id, action: 'approve' }, setup.data.token);
   const meAfterReapprove = await call('/api/me', null, relogin.data.token);

@@ -1,7 +1,10 @@
 // Job Fighter BD service worker — minimal app-shell cache for PWA install.
 // IMPORTANT: API/auth/data requests are NEVER cached. /api/* always goes
 // straight to the network so sign-in, payments, exams and results stay fresh.
-const CACHE = 'job-fighter-bd-v3';
+// Code files (html/js/css) are network-first so a deploy can never mix a new
+// page with a stale cached app.js (that mismatch can break sign-in); the
+// cache is only an offline fallback. Icons/manifest stay cache-first.
+const CACHE = 'job-fighter-bd-v4';
 const SHELL = [
   '/',
   '/index.html',
@@ -38,16 +41,22 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return; // fonts etc.: straight to network
   if (url.pathname.startsWith('/api/')) return; // API: network only, never cached
 
-  // Page navigations: network-first (fresh app), fall back to cached shell offline.
-  if (request.mode === 'navigate') {
+  const isCode = request.mode === 'navigate' || /\.(?:html|js|css)$/.test(url.pathname);
+  if (isCode) {
+    // Network-first (fresh app), fall back to cached shell only when offline.
     event.respondWith(
-      fetch(request).catch(() => caches.match('/index.html').then(r => r || caches.match('/')))
+      fetch(request).then(res => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then(cache => cache.put(request, copy));
+        }
+        return res;
+      }).catch(() => caches.match(request).then(r => r || caches.match('/index.html')).then(r => r || caches.match('/')))
     );
     return;
   }
 
-  // Static assets only: cache-first, refreshed in the background
-  // (stale-while-revalidate) so updates still arrive on the next visit.
+  // Icons/manifest: cache-first, refreshed in the background.
   event.respondWith(
     caches.match(request).then(cached => {
       const network = fetch(request).then(res => {

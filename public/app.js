@@ -7,13 +7,35 @@ let aToken = sessionStorage.getItem('jf_atoken') || '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 async function api(path, opts = {}, admin = false) {
-  const r = await fetch(path, { method: opts.method || (opts.body ? 'POST' : 'GET'),
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (admin ? aToken : sToken) },
-    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  // Timeout so a slow/hung network can never leave the loading overlay
+  // spinning forever with the button disabled (looks like "cannot enter").
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 25000);
+  let r;
+  try {
+    r = await fetch(path, { method: opts.method || (opts.body ? 'POST' : 'GET'),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (admin ? aToken : sToken) },
+      body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ctl.signal });
+  } catch (e) {
+    throw new Error(e && e.name === 'AbortError'
+      ? 'নেট ধীর বা সার্ভার সাড়া দিচ্ছে না। একটু পরে আবার সাইন ইন চাপো।'
+      : 'নেট সংযোগ পাওয়া যাচ্ছে না। ইন্টারনেট চেক করে আবার চেষ্টা করো।');
+  } finally { clearTimeout(timer); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(data.error || 'সমস্যা হয়েছে'), data);
+  if (!r.ok) throw Object.assign(new Error(data.error || 'সমস্যা হয়েছে'), data, { status: r.status });
   return data;
 }
+// Same normalization as the server: +880/880 prefix, spaces/dashes and
+// Bengali digits (০১৭…) all become the canonical 01XXXXXXXXX number.
+const bnDigits = s => String(s ?? '').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+function normPhone(p) {
+  let d = bnDigits(p).replace(/[\s\-()]/g, '');
+  if (d.startsWith('+880')) d = '0' + d.slice(4);
+  else if (d.startsWith('00880')) d = '0' + d.slice(5);
+  else if (/^8801[3-9]\d{8}$/.test(d)) d = '0' + d.slice(3);
+  return d;
+}
+const normPin = p => bnDigits(p).replace(/\s/g, '');
 // ---------- branded loading overlay (login/submit/refresh) ----------
 // Animated logo + spinning ring while an action runs. withLoading() disables
 // the triggering button (no double-submit) and ALWAYS hides in finally —
@@ -120,7 +142,8 @@ function bindInstall() {
 }
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then(reg => reg.update && reg.update()).catch(() => {});
   });
 }
 
@@ -181,7 +204,7 @@ function loginFooterSVG() {
 }
 const PHONE_SVG = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>`;
 const LOCK_SVG = `<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Zm3 4a2 2 0 0 1 1 3.73V19a1 1 0 1 1-2 0v-1.27A2 2 0 0 1 12 14Z"/></svg>`;
-function viewLogin() {
+function viewLogin(loginMsg) {
   document.body.classList.remove('admin-mode');
   document.body.classList.add('login-mode');
   app.innerHTML = `<div class="scenic-login">
@@ -196,12 +219,13 @@ function viewLogin() {
       <div class="sl-field">
         <span class="sl-field-icon">${PHONE_SVG}</span>
         <div><label for="phone">মোবাইল নম্বর</label>
-        <input id="phone" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX"></div>
+        <input id="phone" name="student-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX"></div>
       </div>
       <div class="sl-field">
         <span class="sl-field-icon">${LOCK_SVG}</span>
-        <div><label for="pin">PIN</label>
-        <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="আপনার PIN"></div>
+        <div><label for="pin">PIN (ছাত্র অ্যাকাউন্টের, অ্যাডমিন পাসওয়ার্ড নয়)</label>
+        <div class="pin-wrap"><input id="pin" name="student-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="আপনার PIN">
+        <button type="button" class="pin-eye" id="pinEye" aria-label="PIN দেখো/লুকাও">👁</button></div></div>
       </div>
       <button class="sl-login-btn" id="login"><span class="sl-enter" aria-hidden="true">➜</span> সাইন ইন করুন <span aria-hidden="true">→</span></button>
       <div id="m"></div>
@@ -217,8 +241,16 @@ function viewLogin() {
     <footer class="sl-footer">${loginFooterSVG()}</footer>
   </div>`;
   bindInstall();
+  if (loginMsg) msg('#m', loginMsg);
+  $('#pinEye').onclick = () => { const f = $('#pin'); f.type = f.type === 'password' ? 'text' : 'password'; f.focus(); };
+  const doLogin = () => $('#login').click();
+  $('#phone').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  $('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('#login').onclick = e => withLoading(async () => {
-    try { const d = await api('/api/login', { body: { phone: $('#phone').value.trim(), pin: $('#pin').value } });
+    const phone = normPhone($('#phone').value), pin = normPin($('#pin').value);
+    if (!/^01[3-9]\d{8}$/.test(phone)) { msg('#m', 'সঠিক ১১ সংখ্যার মোবাইল নম্বর দাও (যেমন 017XXXXXXXX)'); return; }
+    if (!pin) { msg('#m', 'PIN দাও — অ্যাকাউন্ট খোলার সময় যে ৪–৬ সংখ্যার PIN বানিয়েছিলে'); return; }
+    try { const d = await api('/api/login', { body: { phone, pin } });
       sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me)); await viewHome();
     } catch (err) { msg('#m', err.message); }
   }, e.currentTarget);
@@ -231,7 +263,7 @@ function viewSignup() { document.body.classList.remove('login-mode');
     <button class="small ghost" id="copy">নম্বর কপি</button><br>তারপর নিচে তথ্য দিয়ে রিকোয়েস্ট পাঠাও। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলে ৩০ দিন পরীক্ষা দিতে পারবে।</div>
     <label>নাম</label><input id="name">
     <label>মোবাইল নম্বর</label><input id="phone" inputmode="numeric" placeholder="01XXXXXXXXX">
-    <label>PIN বানাও (৪–৬ সংখ্যা)</label><input id="pin" type="password" inputmode="numeric">
+    <label>PIN বানাও (৪–৬ সংখ্যা)</label><input id="pin" name="student-pin" type="password" inputmode="numeric" autocomplete="off">
     <label>কোন মাধ্যমে পাঠিয়েছ?</label><select id="method"><option>bKash</option><option>Nagad</option></select>
     <label>যে নম্বর থেকে টাকা পাঠিয়েছ</label><input id="sender" inputmode="numeric" placeholder="01XXXXXXXXX">
     <label>TrxID</label><input id="trxid" placeholder="যেমন: 9HX7K2LMNP">
@@ -242,8 +274,8 @@ function viewSignup() { document.body.classList.remove('login-mode');
   $('#go').onclick = async e => {
     let d = null;
     await withLoading(async () => {
-      try { d = await api('/api/signup', { body: { name: $('#name').value.trim(), phone: $('#phone').value.trim(), pin: $('#pin').value,
-        method: $('#method').value, sender: $('#sender').value.trim(), trxid: $('#trxid').value.trim() } });
+      try { d = await api('/api/signup', { body: { name: $('#name').value.trim(), phone: normPhone($('#phone').value), pin: normPin($('#pin').value),
+        method: $('#method').value, sender: normPhone($('#sender').value), trxid: $('#trxid').value.trim() } });
         sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me));
       } catch (err) { msg('#m', err.message); }
     }, e.currentTarget);
@@ -253,12 +285,19 @@ function viewSignup() { document.body.classList.remove('login-mode');
 
 // ---------- student home ----------
 async function viewHome() { document.body.classList.remove('login-mode');
-  try { me = (await api('/api/me')).student; localStorage.setItem('jf_student', JSON.stringify(me)); } catch { return viewLogin(); }
+  try { me = (await api('/api/me')).student; localStorage.setItem('jf_student', JSON.stringify(me)); }
+  catch (e) {
+    if (e && e.status === 401) { sToken = ''; me = null; localStorage.removeItem('jf_stoken'); localStorage.removeItem('jf_student');
+      return viewLogin('সেশন শেষ হয়ে গেছে। আবার নম্বর ও PIN দিয়ে সাইন ইন করো।'); }
+    return viewLogin((e && e.message) || 'তথ্য লোড হয়নি। আবার সাইন ইন চাপো।');
+  }
   const st = me.status;
   const statusText = { active: 'সক্রিয় ✅', pending: 'পেন্ডিং ⏳ অ্যাডমিনের অনুমোদনের অপেক্ষায়', rejected: 'বাতিল ❌', expired: 'মেয়াদ শেষ ❌' }[st];
-  let live = [], results = [], banks = {};
-  if (st === 'active') { try { const d = await api('/api/exams'); live = d.live; results = d.results; banks = d.banks || {}; } catch {} }
-  let board = null; try { board = await api('/api/leaderboard'); } catch {}
+  let live = [], results = [], banks = {}, board = null;
+  const [examsRes, boardRes] = await Promise.allSettled([
+    st === 'active' ? api('/api/exams') : Promise.resolve(null), api('/api/leaderboard')]);
+  if (examsRes.status === 'fulfilled' && examsRes.value) { live = examsRes.value.live; results = examsRes.value.results; banks = examsRes.value.banks || {}; }
+  if (boardRes.status === 'fulfilled') board = boardRes.value;
   app.innerHTML = `${header()}<div class="card">
     <p>অবস্থা: <span class="badge ${st}">${statusText}</span>
     ${me.expiry ? `<br><span class="muted">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</span>` : ''}</p>
@@ -287,7 +326,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
       `<tr><td>${esc(r.title)}</td><td>${bn(r.score)}/${bn(r.total)}</td><td>${new Date(r.created).toLocaleDateString('bn-BD')}</td></tr>`).join('')}</table></div>` : ''}`}`;
   if (board) app.innerHTML += leaderboardHTML(board);
   bindInstall();
-  $('#logout').onclick = () => { sToken = ''; me = null; localStorage.clear(); viewLogin(); };
+  $('#logout').onclick = () => { sToken = ''; me = null; localStorage.removeItem('jf_stoken'); localStorage.removeItem('jf_student'); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
   $('#profileBtn').onclick = viewProfile;
   const renew = $('#renew'); if (renew) renew.onclick = () => st === 'pending' ? viewHome() : viewSignup();
@@ -420,7 +459,7 @@ function viewAdminLogin() { document.body.classList.remove('admin-mode'); docume
     try {
       if (setup && $('#pw').value !== $('#pw2').value) throw new Error('দুইবার পাসওয়ার্ড এক হয়নি');
       const d = await api(setup ? '/api/admin/setup' : '/api/admin/login',
-        { body: { phone: $('#phone').value.trim(), password: $('#pw').value, setupKey: setup ? $('#key').value : undefined } }, true);
+        { body: { phone: normPhone($('#phone').value), password: $('#pw').value, setupKey: setup ? $('#key').value : undefined } }, true);
       aToken = d.token; sessionStorage.setItem('jf_atoken', aToken); cfg.adminSetup = true; await viewAdmin();
     } catch (err) { msg('#m', err.message); }
   }, e.currentTarget);

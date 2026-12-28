@@ -68,7 +68,21 @@ function auth(req, role) {
   if (p.exp < Date.now() || (role && p.role !== role)) return null;
   return p;
 }
-const phoneOk = p => /^01[3-9]\d{8}$/.test(String(p || '').trim());
+// Phone/PIN normalization: users (and browser autofill) may enter +880…,
+// 880…, spaces/dashes, or Bengali digits (০১৭…). All must match the stored
+// canonical 01XXXXXXXXX number, otherwise sign-in fails with "নম্বর বা PIN ভুল"
+// even though the number is right. PINs stay strings so leading zeros survive.
+const bnDigits = s => String(s ?? '').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+function normPhone(p) {
+  let d = bnDigits(p).replace(/[\s\-()]/g, '');
+  if (d.startsWith('+880')) d = '0' + d.slice(4);
+  else if (d.startsWith('00880')) d = '0' + d.slice(5);
+  else if (/^8801[3-9]\d{8}$/.test(d)) d = '0' + d.slice(3);
+  return d;
+}
+const normPin = p => bnDigits(p).replace(/\s/g, '');
+const phoneOk = p => /^01[3-9]\d{8}$/.test(normPhone(p));
+const findStudentByPhone = phone => state.students.find(x => normPhone(x.phone) === normPhone(phone));
 function studentStatus(s) {
   if (s.status === 'active' && s.expiry && new Date(s.expiry) < new Date()) return 'expired';
   return s.status;
@@ -118,25 +132,27 @@ app.get('/api/config', (req, res) => res.json({ payNumber: PAY_NUMBER, price: PR
 
 // ---------- student auth & paid sign-up ----------
 app.post('/api/signup', wrap(async (req, res) => {
-  const { name, phone, pin, method, sender, trxid } = req.body || {};
+  const { name, method, trxid } = req.body || {};
+  const phone = normPhone(req.body && req.body.phone), sender = normPhone(req.body && req.body.sender);
+  const pin = normPin(req.body && req.body.pin);
   if (!name || !phoneOk(phone)) return res.status(400).json({ error: 'নাম ও সঠিক মোবাইল নম্বর দাও' });
   if (!/^\d{4,6}$/.test(String(pin || ''))) return res.status(400).json({ error: 'PIN ৪–৬ সংখ্যার হতে হবে' });
   if (!['bKash', 'Nagad'].includes(method) || !phoneOk(sender) || !String(trxid || '').trim())
     return res.status(400).json({ error: 'বিকাশ/নগদ, পাঠানো নম্বর ও TrxID দাও' });
   if (state.payments.some(p => p.trxid.toLowerCase() === String(trxid).trim().toLowerCase()))
     return res.status(400).json({ error: 'এই TrxID আগে ব্যবহার হয়েছে' });
-  let s = state.students.find(x => x.phone === phone);
+  let s = findStudentByPhone(phone);
   if (s && !verify(pin, s.pinHash)) return res.status(400).json({ error: 'এই নম্বরে অ্যাকাউন্ট আছে; সঠিক PIN দাও বা সাইন ইন করো' });
   if (!s) { s = { id: id(), name, phone, pinHash: hash(pin), photo: '', status: 'pending', expiry: null, created: new Date().toISOString() }; state.students.push(s); }
-  s.name = name; if (studentStatus(s) !== 'active') s.status = 'pending'; // never demote an active (paid) student
+  s.name = name; s.phone = phone; if (studentStatus(s) !== 'active') s.status = 'pending'; // never demote an active (paid) student
   state.payments.push({ id: id(), studentId: s.id, method, sender, trxid: String(trxid).trim(), amount: PRICE, status: 'pending', created: new Date().toISOString() });
   await await save();
   res.json({ ok: true, token: token({ role: 'student', id: s.id }), student: pubStudent(s), message: 'রিকোয়েস্ট পেন্ডিং আছে। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই পরীক্ষা দিতে পারবে।' });
 }));
 app.post('/api/login', wrap(async (req, res) => {
-  const { phone, pin } = req.body || {};
-  const s = state.students.find(x => x.phone === phone);
-  if (!s || !verify(pin, s.pinHash)) return res.status(401).json({ error: 'নম্বর বা PIN ভুল' });
+  const phone = normPhone(req.body && req.body.phone), pin = normPin(req.body && req.body.pin);
+  const s = findStudentByPhone(phone);
+  if (!s || !verify(pin, s.pinHash)) return res.status(401).json({ error: 'নম্বর বা PIN ভুল। ছাত্র অ্যাকাউন্টের PIN দাও (অ্যাডমিন পাসওয়ার্ড নয়)।' });
   res.json({ ok: true, token: token({ role: 'student', id: s.id }), student: pubStudent(s) });
 }));
 app.get('/api/me', (req, res) => { const s = needStudent(req, res); if (s) res.json({ student: pubStudent(s) }); });
@@ -265,15 +281,17 @@ app.post('/api/admin/setup', async (req, res) => {
   if (state.admin) return res.status(400).json({ error: 'অ্যাডমিন অ্যাকাউন্ট আগেই খোলা আছে; লগইন করো' });
   const setupKey = process.env.ADMIN_SETUP_KEY;
   if (setupKey && req.body.setupKey !== setupKey) return res.status(403).json({ error: 'সেটআপ কী ভুল' });
-  const { phone, password } = req.body || {};
+  const password = req.body && req.body.password;
+  const phone = normPhone(req.body && req.body.phone);
   if (!phoneOk(phone) || String(password || '').length < 6) return res.status(400).json({ error: 'সঠিক নম্বর ও কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দাও' });
   state.admin = { phone, passHash: hash(password) }; await save();
   res.json({ ok: true, token: token({ role: 'admin' }) });
 });
 app.post('/api/admin/login', (req, res) => {
-  const { phone, password } = req.body || {};
+  const password = req.body && req.body.password;
+  const phone = normPhone(req.body && req.body.phone);
   if (!state.admin) return res.status(400).json({ error: 'আগে অ্যাডমিন অ্যাকাউন্ট খুলতে হবে', needSetup: true });
-  if (state.admin.phone !== phone || !verify(password, state.admin.passHash)) return res.status(401).json({ error: 'নম্বর বা পাসওয়ার্ড ভুল' });
+  if (normPhone(state.admin.phone) !== phone || !verify(password, state.admin.passHash)) return res.status(401).json({ error: 'নম্বর বা পাসওয়ার্ড ভুল' });
   res.json({ ok: true, token: token({ role: 'admin' }) });
 });
 app.post('/api/admin/change-password', async (req, res) => {
