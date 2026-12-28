@@ -59,13 +59,16 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('01867456666') && appJs.includes('https://wa.me/8801867456666') &&
     appJs.includes('যেকোনো সহযোগিতার জন্য') && appJs.includes('waSupportHTML') &&
     (appJs.match(/waSupportHTML\(/g) || []).length >= 6 && styleCss.includes('.wa-btn'));
-  check('login page clean official style (header/card/buttons/wa/install kept)',
-    ['official-login','off-header','off-card','শিক্ষার্থী লগইন','প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস',
-     '01XXXXXXXXX','আপনার PIN','সাইন ইন করুন','নতুন অ্যাকাউন্ট — মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন',
-     'অ্যাডমিন লগইন','off-wa','হোয়াটসঅ্যাপ সাপোর্ট','তোমার স্বপ্ন আমাদের সমর্থন']
+  check('login page compact scenic design (sky/Minar/flag/leaves/card/wa/install kept)',
+    ['scenic-login','sl-header','sl-sky','Shaheed Minar','Bangladesh flag','sl-logo','sl-title',
+     'সরকারি চাকরির প্রস্তুতি','প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস','মোবাইল নম্বর','PHONE_SVG','LOCK_SVG',
+     '01XXXXXXXXX','আপনার PIN','সাইন ইন করুন','অথবা','sl-dashed',
+     'মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন',
+     'অ্যাডমিন লগইন','sl-wa','হোয়াটসঅ্যাপ সাপোর্ট','sl-wave','installBtnHTML()']
       .every(x => appJs.includes(x)) &&
-    !appJs.includes('login-silhouettes') && !appJs.includes('login-ribbon') &&
-    ['.off-header','.off-card','.off-btn','.off-wa'].every(x => styleCss.includes(x)));
+    !appJs.includes('official-login') &&
+    ['.scenic-login','.sl-sky','.sl-pill','.sl-card','.sl-dashed','.sl-wa','.sl-wave',
+     '.scenic-login .install-btn','body.login-mode'].every(x => styleCss.includes(x)));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');

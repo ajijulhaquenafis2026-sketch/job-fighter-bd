@@ -90,32 +90,96 @@ if ('serviceWorker' in navigator) {
 }
 
 // ---------- first page / sign-in ----------
-function viewLogin() { document.body.classList.remove('admin-mode');
-  // Clean official-website style (Ajijul: "official website gulo jemon take")
-  app.innerHTML = `<div class="official-login">
-    <header class="off-header">
-      <img class="off-logo" src="${LOGO}" alt="Job Fighter BD logo">
-      <div class="off-head-text"><h1>Job Fighter <span>BD</span></h1>
-      <p>সরকারি চাকরির প্রস্তুতি</p></div>
-      <span class="off-flag" aria-hidden="true">🇧🇩</span>
+// Compact scenic login (Ajijul's design image): sky + leaves + Shaheed Minar +
+// Bangladesh flag drawn with inline SVG (no external images), options close
+// together so the whole page fits one mobile screen.
+function loginSkySVG() {
+  const leaf = (x, y, r, fill) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .42}" fill="${fill}" transform="rotate(-38 ${x} ${y})"/>`;
+  const leavesTL = [[8,6,26,'#1b8a43'],[34,2,24,'#27ae60'],[58,8,20,'#0d7a3e'],[16,26,22,'#27ae60'],[44,24,18,'#57cc7a'],[70,22,15,'#1b8a43'],[4,48,17,'#0d5c2e'],[28,44,15,'#3fbf63']].map(a=>leaf(...a)).join('');
+  const leavesTR = [[424,4,20,'#1b8a43'],[402,0,17,'#27ae60'],[428,24,15,'#0d7a3e']].map(a=>leaf(...a)).join('');
+  return `<svg class="sl-sky" viewBox="0 0 430 238" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="slSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#5db9f5"/><stop offset=".55" stop-color="#bfe7fd"/><stop offset="1" stop-color="#eef9ff"/>
+      </linearGradient>
+      <linearGradient id="slMinar" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#8d9aa5"/><stop offset=".5" stop-color="#e6edf2"/><stop offset="1" stop-color="#7c8a94"/>
+      </linearGradient>
+    </defs>
+    <rect width="430" height="238" fill="url(#slSky)"/>
+    <g fill="#ffffff" opacity=".9">
+      <ellipse cx="70" cy="52" rx="42" ry="13"/><ellipse cx="98" cy="44" rx="28" ry="11"/>
+      <ellipse cx="238" cy="34" rx="38" ry="11"/><ellipse cx="262" cy="27" rx="24" ry="9"/>
+      <ellipse cx="150" cy="86" rx="30" ry="9" opacity=".7"/>
+    </g>
+    <g fill="none" stroke="#33566b" stroke-width="2" stroke-linecap="round" opacity=".75">
+      <path d="M52 96 q7 -7 14 0 q7 -7 14 0"/><path d="M238 66 q6 -6 12 0 q6 -6 12 0"/>
+    </g>
+    <g aria-label="Shaheed Minar">
+      <path d="M282 238 L320 108 L340 238 Z" fill="url(#slMinar)"/>
+      <path d="M362 238 L380 108 L416 238 Z" fill="url(#slMinar)"/>
+      <path d="M334 238 L351 40 L368 238 Z" fill="url(#slMinar)"/>
+      <g stroke="#5f6e78" stroke-width="1.6" opacity=".65">
+        <path d="M351 52 L346 238"/><path d="M351 52 L358 238"/>
+        <path d="M320 116 L312 238"/><path d="M380 116 L390 238"/>
+      </g>
+      <circle cx="351" cy="152" r="14" fill="#f42a41"/>
+      <path d="M268 238 Q351 222 430 238 L430 238 L268 238Z" fill="#57a773"/>
+    </g>
+    <g aria-label="Bangladesh flag">
+      <rect x="390" y="26" width="3.5" height="118" fill="#37474f"/>
+      <path d="M394 28 q20 -7 36 1 v27 q-16 -8 -36 -1 Z" fill="#006a4e"/>
+      <circle cx="411" cy="42" r="8.5" fill="#f42a41"/>
+    </g>
+    ${leavesTL}${leavesTR}
+  </svg>`;
+}
+function loginFooterSVG() {
+  const leaf = (x, y, r, fill) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .42}" fill="${fill}" transform="rotate(-42 ${x} ${y})"/>`;
+  const leaves = [[10,44,24,'#0d5c2e'],[34,48,22,'#1b8a43'],[58,50,19,'#27ae60'],[16,28,18,'#27ae60'],[42,32,16,'#57cc7a'],[78,52,15,'#0d7a3e'],[4,24,14,'#57cc7a']].map(a=>leaf(...a)).join('');
+  return `<svg class="sl-wave" viewBox="0 0 430 56" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path d="M0 34 Q140 8 280 26 T430 18 V56 H0 Z" fill="#c8102e"/>
+    <path d="M0 42 Q150 16 300 34 T430 28 V56 H0 Z" fill="#0d7a3e"/>
+    <path d="M0 50 Q170 28 430 40 V56 H0 Z" fill="#052e15"/>
+    ${leaves}
+  </svg>`;
+}
+const PHONE_SVG = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>`;
+const LOCK_SVG = `<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Zm3 4a2 2 0 0 1 1 3.73V19a1 1 0 1 1-2 0v-1.27A2 2 0 0 1 12 14Z"/></svg>`;
+function viewLogin() {
+  document.body.classList.remove('admin-mode');
+  document.body.classList.add('login-mode');
+  app.innerHTML = `<div class="scenic-login">
+    <header class="sl-header">
+      ${loginSkySVG()}
+      <img class="sl-logo" src="${LOGO}" alt="Job Fighter BD logo">
+      <h1 class="sl-title">Job Fighter <span>BD</span></h1>
+      <div class="sl-pill">— সরকারি চাকরির প্রস্তুতি —</div>
+      <p class="sl-sub">প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>
     </header>
-    <div class="off-card">
-      <h2>শিক্ষার্থী লগইন</h2>
-      <p class="off-sub">প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>
-      <label for="phone">মোবাইল নম্বর</label>
-      <input id="phone" inputmode="numeric" placeholder="01XXXXXXXXX">
-      <label for="pin">PIN</label>
-      <input id="pin" type="password" inputmode="numeric" placeholder="আপনার PIN">
-      <button class="off-btn" id="login">সাইন ইন করুন</button><div id="m"></div>
-      <div class="off-links">
-        <button class="off-outline" id="goSignup">নতুন অ্যাকাউন্ট — মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন</button>
-        <button class="off-outline" id="goAdmin">অ্যাডমিন লগইন</button>
+    <div class="sl-card">
+      <div class="sl-field">
+        <span class="sl-field-icon">${PHONE_SVG}</span>
+        <div><label for="phone">মোবাইল নম্বর</label>
+        <input id="phone" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX"></div>
       </div>
-      <a class="off-wa" href="${WA_LINK}" target="_blank" rel="noopener">${WA_SVG}<span>হোয়াটসঅ্যাপ সাপোর্ট: <b>${WA_NUMBER}</b></span></a>
-      ${installBtnHTML()}
+      <div class="sl-field">
+        <span class="sl-field-icon">${LOCK_SVG}</span>
+        <div><label for="pin">PIN</label>
+        <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="আপনার PIN"></div>
+      </div>
+      <button class="sl-login-btn" id="login"><span class="sl-enter" aria-hidden="true">➜</span> সাইন ইন করুন <span aria-hidden="true">→</span></button>
+      <div id="m"></div>
+      <div class="sl-divider"><span>অথবা</span></div>
+      <button class="sl-dashed" id="goSignup" title="নতুন অ্যাকাউন্ট"><span class="sl-coin" aria-hidden="true">🪙</span> মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন</button>
+      <button class="sl-dashed" id="goAdmin"><span class="sl-admin-icon" aria-hidden="true">👤</span> অ্যাডমিন লগইন</button>
+      <a class="sl-wa" href="${WA_LINK}" target="_blank" rel="noopener">
+        <span class="sl-wa-icon">${WA_SVG}</span>
+        <span class="sl-wa-text"><b>হোয়াটসঅ্যাপ সাপোর্ট</b><b>${WA_NUMBER}</b></span>
+        <span class="sl-wa-chev" aria-hidden="true">›</span></a>
     </div>
-    <footer class="off-footer">তোমার স্বপ্ন আমাদের সমর্থন<br>
-      <span>© 2026 Job Fighter BD</span></footer>
+    ${installBtnHTML()}
+    <footer class="sl-footer">${loginFooterSVG()}</footer>
   </div>`;
   bindInstall();
   $('#login').onclick = async () => {
@@ -126,7 +190,7 @@ function viewLogin() { document.body.classList.remove('admin-mode');
   $('#goSignup').onclick = viewSignup;
   $('#goAdmin').onclick = viewAdminLogin;
 }
-function viewSignup() {
+function viewSignup() { document.body.classList.remove('login-mode');
   app.innerHTML = `${hero()}<div class="card"><h2 class="center">নতুন অ্যাকাউন্ট (${bn(cfg.price)} টাকায় ১ মাস)</h2>
     <div class="ok">আগে বিকাশ/নগদ <b>Send Money</b> করো এই নম্বরে: <b id="paynum">${cfg.payNumber}</b>
     <button class="small ghost" id="copy">নম্বর কপি</button><br>তারপর নিচে তথ্য দিয়ে রিকোয়েস্ট পাঠাও। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলে ৩০ দিন পরীক্ষা দিতে পারবে।</div>
@@ -150,7 +214,7 @@ function viewSignup() {
 }
 
 // ---------- student home ----------
-async function viewHome() {
+async function viewHome() { document.body.classList.remove('login-mode');
   try { me = (await api('/api/me')).student; localStorage.setItem('jf_student', JSON.stringify(me)); } catch { return viewLogin(); }
   const st = me.status;
   const statusText = { active: 'সক্রিয় ✅', pending: 'পেন্ডিং ⏳ অ্যাডমিনের অনুমোদনের অপেক্ষায়', rejected: 'বাতিল ❌', expired: 'মেয়াদ শেষ ❌' }[st];
@@ -296,7 +360,7 @@ function runExam(exam, seconds, negative) {
 }
 
 // ---------- admin ----------
-function viewAdminLogin() { document.body.classList.remove('admin-mode');
+function viewAdminLogin() { document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
   const setup = !cfg.adminSetup;
   app.innerHTML = `${hero()}<div class="card"><h2 class="center">🔐 অ্যাডমিন ${setup ? 'অ্যাকাউন্ট খুলো' : 'লগইন'}</h2>
     ${setup ? '<p class="muted center">প্রথমবার: নিজের নম্বর ও পাসওয়ার্ড বানিয়ে নাও। পাসওয়ার্ড মনে রেখো।</p>' : ''}
@@ -385,6 +449,7 @@ function adminAvatarHTML(big) {
 async function viewAdmin() {
   try { adminData = await api('/api/admin/dashboard', {}, true); }
   catch { return viewAdminLogin(); }
+  document.body.classList.remove('login-mode');
   document.body.classList.add('admin-mode');
   const t = adminData.totals;
   const pendingPays = adminData.payments.filter(p => p.status === 'pending').length;
