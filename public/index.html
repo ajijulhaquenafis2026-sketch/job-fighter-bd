@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job Fighter BD — সরকারি চাকরির প্রস্তুতি</title>
-<link rel="manifest" href="/manifest.webmanifest?v=2">
-<meta name="theme-color" content="#0d7a3e">
+<link rel="manifest" href="/manifest.webmanifest?v=3">
+<meta name="theme-color" content="#0d5c2e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,6 +14,45 @@
 <link rel="icon" type="image/png" sizes="144x144" href="/icons/icon-144.png?v=2">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=2">
 <link rel="icon" type="image/png" sizes="384x384" href="/icons/icon-384.png?v=2">
+<style>
+/* Animated logo splash (initial load only). Inline so it paints before app.js
+   and can never block the app: pure-CSS failsafe fades it out even if every
+   script fails, and <noscript> hides it entirely. */
+#splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:#fff;overflow:hidden;
+background:radial-gradient(ellipse 90% 55% at 50% 18%,rgba(255,210,31,.28),transparent 60%),linear-gradient(180deg,#0d7a3e 0%,#0d5c2e 55%,#073d1c 100%);
+font-family:'Hind Siliguri',sans-serif;animation:splashFailsafe .45s ease 2.35s forwards}
+#splash.splash-hide{animation:none;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .4s ease,visibility .4s}
+@keyframes splashFailsafe{to{opacity:0;visibility:hidden;pointer-events:none}}
+#splash .splash-hills{position:absolute;left:0;right:0;bottom:0;width:100%;height:34vh;pointer-events:none}
+#splash .splash-logo-wrap{position:relative;z-index:1;width:172px;height:172px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+background:rgba(255,255,255,.12);border:3px solid rgba(255,210,31,.85);
+animation:splashIn .95s cubic-bezier(.2,1.45,.35,1) both,splashPulse 1.6s ease-in-out .95s infinite}
+#splash .splash-logo-wrap::after{content:'';position:absolute;inset:-14px;border-radius:50%;border:2px solid rgba(255,255,255,.35);animation:splashRing 1.6s ease-out .95s infinite}
+#splash .splash-logo{width:156px;height:156px;border-radius:50%;object-fit:cover;background:#fff;box-shadow:0 14px 40px rgba(0,0,0,.4)}
+@keyframes splashIn{0%{opacity:0;transform:scale(.45) translateY(26px)}60%{opacity:1;transform:scale(1.07) translateY(-4px)}80%{transform:scale(.97)}100%{opacity:1;transform:scale(1)}}
+@keyframes splashPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,210,31,.45),0 18px 44px rgba(0,0,0,.35)}50%{box-shadow:0 0 0 16px rgba(255,210,31,0),0 18px 44px rgba(0,0,0,.35)}}
+@keyframes splashRing{0%{opacity:.8;transform:scale(.94)}100%{opacity:0;transform:scale(1.16)}}
+#splash .splash-title{position:relative;z-index:1;margin:14px 0 0;font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-size:44px;line-height:1.1;font-weight:800;color:#fff;text-shadow:0 3px 14px rgba(0,0,0,.45);animation:splashUp .7s ease .35s both}
+#splash .splash-title .bd{color:#ffd21f;text-shadow:0 2px 0 #d62828,0 4px 14px rgba(0,0,0,.5)}
+#splash .splash-sub{position:relative;z-index:1;margin:2px 0 0;font-size:22px;font-weight:700;color:#eaffef;animation:splashUp .7s ease .55s both}
+#splash .splash-slogan{position:relative;z-index:1;margin:2px 0 0;font-size:19px;font-weight:600;color:#ffe98a;text-shadow:0 2px 8px rgba(0,0,0,.4);animation:splashUp .7s ease .75s both}
+@keyframes splashUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+#splash .splash-bar{position:relative;z-index:1;width:min(230px,62vw);height:8px;margin-top:20px;border-radius:99px;background:rgba(255,255,255,.28);overflow:hidden;animation:splashUp .7s ease .9s both}
+#splash .splash-bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#ffd21f,#ff9f1c);animation:splashLoad 1.55s ease .25s forwards}
+@keyframes splashLoad{to{width:100%}}
+#splash .splash-dots{position:relative;z-index:1;display:flex;gap:8px;margin-top:14px}
+#splash .splash-dots i{width:10px;height:10px;border-radius:50%;background:#fff;animation:splashDot .9s ease-in-out infinite}
+#splash .splash-dots i:nth-child(2){animation-delay:.15s;background:#ffd21f}
+#splash .splash-dots i:nth-child(3){animation-delay:.3s;background:#ff6b6b}
+@keyframes splashDot{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(-8px);opacity:1}}
+@media(max-width:480px){#splash .splash-logo-wrap{width:146px;height:146px}#splash .splash-logo{width:132px;height:132px}#splash .splash-title{font-size:36px}#splash .splash-sub{font-size:20px}}
+@media(prefers-reduced-motion:reduce){
+#splash{animation:splashFailsafe .1s ease .75s forwards}
+#splash.splash-hide{transition:none}
+#splash .splash-logo-wrap,#splash .splash-logo-wrap::after,#splash .splash-title,#splash .splash-sub,#splash .splash-slogan,#splash .splash-bar,#splash .splash-bar i,#splash .splash-dots i{animation:none}
+#splash .splash-bar i{width:100%}
+}
+</style>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -38,8 +77,48 @@
     <g fill="#37474f" opacity=".7"><path d="M420 180 q14 -12 28 0 q14 -12 28 0 l-8 6 q-10 -7 -20 0 q-10 -7 -20 0 Z"/><path d="M560 130 q12 -10 24 0 q12 -10 24 0 l-7 5 q-9 -6 -17 0 q-9 -6 -17 0 Z"/></g>
   </svg>
 </div>
+<div id="splash" role="status" aria-label="Job Fighter BD লোড হচ্ছে">
+  <svg class="splash-hills" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path d="M0 190 Q300 60 620 160 T1440 150 V420 H0 Z" fill="#1b8a43" opacity=".5"/>
+    <path d="M0 280 Q360 170 760 260 T1440 250 V420 H0 Z" fill="#0a4d24" opacity=".75"/>
+    <path d="M0 360 Q480 290 960 350 T1440 340 V420 H0 Z" fill="#052e15"/>
+  </svg>
+  <div class="splash-logo-wrap"><img class="splash-logo" id="splashLogo" src="/icons/icon-512.png?v=2" alt="Job Fighter BD logo"></div>
+  <div class="splash-title">Job Fighter <span class="bd">BD</span></div>
+  <p class="splash-sub">সরকারি চাকরির প্রস্তুতি</p>
+  <p class="splash-slogan">তোমার স্বপ্ন আমাদের সমর্থন</p>
+  <div class="splash-bar" aria-hidden="true"><i></i></div>
+  <div class="splash-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+</div>
+<noscript><style>#splash{display:none}</style></noscript>
 <main id="app"></main>
 <script src="logo.js"></script>
+<script>
+/* Splash control: shows once on initial load. app.js calls __jfHideSplash()
+   after the first view (login/home) renders; a failsafe timer hides it by
+   ~2s regardless, so it can never block the app. */
+(function () {
+  var el = document.getElementById('splash');
+  if (!el) return;
+  try { if (typeof LOGO !== 'undefined' && LOGO) document.getElementById('splashLogo').src = LOGO; } catch (e) {}
+  var reduced = false;
+  try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  var started = Date.now();
+  var minShow = reduced ? 350 : 1600;   /* logo animation gets its moment */
+  var failsafe = reduced ? 650 : 2000;  /* hard cap, signed-in users included */
+  var done = false;
+  function hide() {
+    if (done) return; done = true;
+    el.classList.add('splash-hide');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, reduced ? 60 : 480);
+  }
+  window.__jfHideSplash = function () {
+    var wait = Math.max(0, minShow - (Date.now() - started));
+    setTimeout(hide, wait);
+  };
+  setTimeout(hide, failsafe);
+})();
+</script>
 <script src="app.js"></script>
 </body>
 </html>

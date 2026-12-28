@@ -14,6 +14,41 @@ async function api(path, opts = {}, admin = false) {
   if (!r.ok) throw Object.assign(new Error(data.error || 'সমস্যা হয়েছে'), data);
   return data;
 }
+// ---------- branded loading overlay (login/submit/refresh) ----------
+// Animated logo + spinning ring while an action runs. withLoading() disables
+// the triggering button (no double-submit) and ALWAYS hides in finally —
+// success or error. Counter-based so nested/overlapping actions stay correct.
+let loadingCount = 0, loadingEl = null;
+function showLoading() {
+  loadingCount++;
+  if (!loadingEl) {
+    loadingEl = document.createElement('div');
+    loadingEl.id = 'loadingOverlay';
+    loadingEl.setAttribute('role', 'status');
+    loadingEl.setAttribute('aria-live', 'polite');
+    loadingEl.setAttribute('aria-label', 'লোড হচ্ছে');
+    loadingEl.innerHTML = `<div class="loading-box"><div class="loading-ring"><img src="${LOGO}" alt=""></div>
+      <div class="loading-text">লোড হচ্ছে<span class="loading-dots"><i>.</i><i>.</i><i>.</i></span></div></div>`;
+    document.body.appendChild(loadingEl);
+  }
+  loadingEl.classList.add('show');
+  document.body.setAttribute('aria-busy', 'true');
+  app.setAttribute('aria-busy', 'true');
+}
+function hideLoading() {
+  loadingCount = Math.max(0, loadingCount - 1);
+  if (loadingCount > 0) return;
+  if (loadingEl) loadingEl.classList.remove('show');
+  document.body.removeAttribute('aria-busy');
+  app.removeAttribute('aria-busy');
+}
+async function withLoading(fn, btn) {
+  if (btn && btn.disabled) return; // already running: block double-submit
+  if (btn) btn.disabled = true;
+  showLoading();
+  try { return await fn(); }
+  finally { hideLoading(); if (btn && btn.isConnected) btn.disabled = false; }
+}
 function msg(el, text, ok) { const m = $(el); if (m) { m.className = ok ? 'ok' : 'err'; m.textContent = text; } }
 function header() {
   return `<div class="top"><img src="${LOGO}" alt="logo"><div><b>Job Fighter BD</b><br><span class="muted">সরকারি চাকরির প্রস্তুতি</span></div>
@@ -182,11 +217,11 @@ function viewLogin() {
     <footer class="sl-footer">${loginFooterSVG()}</footer>
   </div>`;
   bindInstall();
-  $('#login').onclick = async () => {
+  $('#login').onclick = e => withLoading(async () => {
     try { const d = await api('/api/login', { body: { phone: $('#phone').value.trim(), pin: $('#pin').value } });
-      sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me)); viewHome();
-    } catch (e) { msg('#m', e.message); }
-  };
+      sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me)); await viewHome();
+    } catch (err) { msg('#m', err.message); }
+  }, e.currentTarget);
   $('#goSignup').onclick = viewSignup;
   $('#goAdmin').onclick = viewAdminLogin;
 }
@@ -204,12 +239,15 @@ function viewSignup() { document.body.classList.remove('login-mode');
     <button class="ghost" id="back">← সাইন ইন</button>${waSupportHTML(true)}</div>`;
   $('#copy').onclick = () => navigator.clipboard.writeText(cfg.payNumber);
   $('#back').onclick = viewLogin;
-  $('#go').onclick = async () => {
-    try { const d = await api('/api/signup', { body: { name: $('#name').value.trim(), phone: $('#phone').value.trim(), pin: $('#pin').value,
-      method: $('#method').value, sender: $('#sender').value.trim(), trxid: $('#trxid').value.trim() } });
-      sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me));
-      alert(d.message); viewHome();
-    } catch (e) { msg('#m', e.message); }
+  $('#go').onclick = async e => {
+    let d = null;
+    await withLoading(async () => {
+      try { d = await api('/api/signup', { body: { name: $('#name').value.trim(), phone: $('#phone').value.trim(), pin: $('#pin').value,
+        method: $('#method').value, sender: $('#sender').value.trim(), trxid: $('#trxid').value.trim() } });
+        sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me));
+      } catch (err) { msg('#m', err.message); }
+    }, e.currentTarget);
+    if (d) { alert(d.message); await withLoading(() => viewHome()); }
   };
 }
 
@@ -265,17 +303,17 @@ async function viewHome() { document.body.classList.remove('login-mode');
     document.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => { selSubject = b.dataset.subject; paint(); });
     document.querySelectorAll('[data-count]').forEach(b => b.onclick = () => { selCount = Number(b.dataset.count); paint(); });
     paint();
-    start.onclick = async () => {
-      start.disabled = true;
+    start.onclick = () => withLoading(async () => {
       try { const d = await api('/api/exams/start', { body: { subject: selSubject, count: selCount } });
         runExam(d, $('#timer').checked ? d.questions.length * 60 : 0, $('#neg').checked ? 0.25 : 0);
-      } catch (e) { start.disabled = false; msg('#m', e.message); }
-    };
+      } catch (e) { msg('#m', e.message); }
+    }, start);
   }
-  document.querySelectorAll('[data-set]').forEach(b => b.onclick = async () => {
-    const d = await api('/api/exams/start', { body: { setId: b.dataset.set } });
-    runExam(d, (d.durationMin || d.questions.length) * 60, d.negative || 0);
-  });
+  document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => withLoading(async () => {
+    try { const d = await api('/api/exams/start', { body: { setId: b.dataset.set } });
+      runExam(d, (d.durationMin || d.questions.length) * 60, d.negative || 0);
+    } catch (e) { alert(e.message); }
+  }, b));
 }
 async function viewStatus() {
   const d = await api('/api/my-status');
@@ -286,7 +324,8 @@ async function viewStatus() {
     ${d.payments.map(p => `<tr><td>${esc(p.method)}<br><span class="muted">${esc(p.sender)}</span></td><td>${esc(p.trxid)}</td><td>${bn(p.amount)}</td>
       <td><span class="badge ${p.status === 'approved' ? 'active' : p.status}">${{pending:'পেন্ডিং',approved:'সম্পন্ন ✅',rejected:'বাতিল ❌'}[p.status]}</span></td></tr>`).join('') || '<tr><td colspan="4">কোনো রিকোয়েস্ট নেই</td></tr>'}
     </table><button id="again">অবস্থা আবার চেক করো</button><button class="ghost" id="back">← হোম</button>${waSupportHTML(true)}</div>`;
-  $('#again').onclick = viewStatus; $('#back').onclick = viewHome;
+  $('#again').onclick = e => withLoading(() => viewStatus(), e.currentTarget);
+  $('#back').onclick = e => withLoading(() => viewHome(), e.currentTarget);
 }
 function viewProfile() {
   app.innerHTML = `${header()}<div class="card"><h3>প্রোফাইল এডিট</h3>
@@ -299,8 +338,11 @@ function viewProfile() {
     const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 300;
       c.getContext('2d').drawImage(img, 0, 0, 300, 300); photo = c.toDataURL('image/jpeg', .8); };
     img.src = URL.createObjectURL(f); };
-  $('#save').onclick = async () => { const d = await api('/api/profile', { body: { name: $('#name').value, photo } });
-    me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); msg('#m', 'সেভ হয়েছে ✅', true); };
+  $('#save').onclick = e => withLoading(async () => {
+    try { const d = await api('/api/profile', { body: { name: $('#name').value, photo } });
+      me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); msg('#m', 'সেভ হয়েছে ✅', true);
+    } catch (err) { msg('#m', err.message); }
+  }, e.currentTarget);
   $('#back').onclick = viewHome;
 }
 
@@ -340,9 +382,13 @@ function runExam(exam, seconds, negative) {
     if ($('#next')) $('#next').onclick = () => { page++; render(); };
     if ($('#submit')) $('#submit').onclick = submit;
   }
+  let submitting = false;
   async function submit() {
+    if (submitting) return; submitting = true;
     clearInterval(timerInt);
-    const d = await api('/api/exams/submit', { body: { examId: exam.examId, setId: exam.setId, answers, negative } });
+    let d;
+    try { d = await withLoading(() => api('/api/exams/submit', { body: { examId: exam.examId, setId: exam.setId, answers, negative } }), $('#submit')); }
+    catch (e) { submitting = false; alert(e.message); return; }
     app.innerHTML = `${header()}<div class="card center"><h3>${esc(d.result.title)}</h3>
       <div class="big">${bn(d.result.score)} / ${bn(d.result.total)}</div>
       <p>সঠিক ${bn(d.result.correct)} • ভুল ${bn(d.result.wrong)}</p></div>
@@ -351,7 +397,7 @@ function runExam(exam, seconds, negative) {
         ${a.o.map((o, j) => `<button class="opt ${j === a.answer ? 'right' : (j === a.given ? 'wrong' : '')}" disabled>${'কখগঘ'[j]}. ${esc(o)}</button>`).join('')}
         ${a.explanation ? `<p class="muted">ব্যাখ্যা: ${esc(a.explanation)}</p>` : ''}</div>`).join('')}
       <button id="home">হোমে ফিরো</button></div>`;
-    $('#home').onclick = viewHome;
+    $('#home').onclick = e => withLoading(() => viewHome(), e.currentTarget);
   }
   render();
   if (seconds) timerInt = setInterval(() => { left--; const t = $('#t');
@@ -370,14 +416,14 @@ function viewAdminLogin() { document.body.classList.remove('admin-mode'); docume
     <button id="go">${setup ? 'অ্যাডমিন অ্যাকাউন্ট খুলো' : 'অ্যাডমিন লগইন'}</button><div id="m"></div>
     <button class="ghost" id="back">← ফিরে যাও</button></div>`;
   $('#back').onclick = viewLogin;
-  $('#go').onclick = async () => {
+  $('#go').onclick = e => withLoading(async () => {
     try {
       if (setup && $('#pw').value !== $('#pw2').value) throw new Error('দুইবার পাসওয়ার্ড এক হয়নি');
       const d = await api(setup ? '/api/admin/setup' : '/api/admin/login',
         { body: { phone: $('#phone').value.trim(), password: $('#pw').value, setupKey: setup ? $('#key').value : undefined } }, true);
-      aToken = d.token; sessionStorage.setItem('jf_atoken', aToken); cfg.adminSetup = true; viewAdmin();
-    } catch (e) { msg('#m', e.message); }
-  };
+      aToken = d.token; sessionStorage.setItem('jf_atoken', aToken); cfg.adminSetup = true; await viewAdmin();
+    } catch (err) { msg('#m', err.message); }
+  }, e.currentTarget);
 }
 let adminTab = 'dashboard', adminData = null, editingSet = null;
 const ADMIN_MENU = [
@@ -585,15 +631,15 @@ async function viewAdmin() {
       <span>Developed with ❤️ for Job Aspirants</span></footer>
   </div>`;
   $('#out').onclick = () => { aToken = ''; sessionStorage.removeItem('jf_atoken'); adminTab = 'dashboard'; viewLogin(); };
-  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { adminTab = b.dataset.tab; viewAdmin(); });
-  document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { adminTab = b.dataset.goto; viewAdmin(); });
-  document.querySelectorAll('[data-approve]').forEach(b => b.onclick = async () => { await api('/api/admin/review', { body: { paymentId: b.dataset.approve, action: 'approve' } }, true); viewAdmin(); });
-  document.querySelectorAll('[data-reject]').forEach(b => b.onclick = async () => { await api('/api/admin/review', { body: { paymentId: b.dataset.reject, action: 'reject' } }, true); viewAdmin(); });
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { adminTab = b.dataset.tab; withLoading(() => viewAdmin(), b); });
+  document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { adminTab = b.dataset.goto; withLoading(() => viewAdmin(), b); });
+  document.querySelectorAll('[data-approve]').forEach(b => b.onclick = () => withLoading(async () => { try { await api('/api/admin/review', { body: { paymentId: b.dataset.approve, action: 'approve' } }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b));
+  document.querySelectorAll('[data-reject]').forEach(b => b.onclick = () => withLoading(async () => { try { await api('/api/admin/review', { body: { paymentId: b.dataset.reject, action: 'reject' } }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b));
   const search = $('#search');
   if (search) search.oninput = () => document.querySelectorAll('#st tr[data-s]').forEach(r => r.style.display = r.dataset.s.includes(search.value) ? '' : 'none');
   if ($('#newSet')) $('#newSet').onclick = () => setForm(null);
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => setForm(adminData.examSets.find(e => e.id === b.dataset.edit)));
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (confirm('পরীক্ষাটি মুছে ফেলবে?')) { await api('/api/admin/exam-sets/' + b.dataset.del, { method: 'DELETE' }, true); viewAdmin(); } });
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (confirm('পরীক্ষাটি মুছে ফেলবে?')) withLoading(async () => { try { await api('/api/admin/exam-sets/' + b.dataset.del, { method: 'DELETE' }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b); });
   let pendingAdminPhoto = null;
   const admFile = $('#admPhotoFile');
   if (admFile) admFile.onchange = e => { const f = e.target.files[0]; if (!f) return;
@@ -626,4 +672,5 @@ async function viewAdmin() {
 (async () => {
   try { cfg = await api('/api/config'); } catch {}
   if (sToken && me) viewHome(); else viewLogin();
+  try { if (window.__jfHideSplash) window.__jfHideSplash(); } catch {}
 })();

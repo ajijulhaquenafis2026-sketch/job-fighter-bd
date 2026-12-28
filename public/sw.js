@@ -1,14 +1,14 @@
 // Job Fighter BD service worker — minimal app-shell cache for PWA install.
 // IMPORTANT: API/auth/data requests are NEVER cached. /api/* always goes
 // straight to the network so sign-in, payments, exams and results stay fresh.
-const CACHE = 'job-fighter-bd-v2';
+const CACHE = 'job-fighter-bd-v3';
 const SHELL = [
   '/',
   '/index.html',
   '/style.css',
   '/app.js',
   '/logo.js',
-  '/manifest.webmanifest?v=2',
+  '/manifest.webmanifest?v=3',
   '/icons/icon-144.png?v=2',
   '/icons/icon-192.png?v=2',
   '/icons/icon-384.png?v=2',

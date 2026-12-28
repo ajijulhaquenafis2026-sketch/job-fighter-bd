@@ -191,3 +191,22 @@ body.login-mode main#app{max-width:480px;padding:0}
   .sl-logo{width:70px;height:70px}.sl-title{font-size:31px}.sl-pill{font-size:16px}
   .sl-sub{font-size:15px}.sl-wave{height:36px}
 }
+
+/* ---------- Branded loading overlay (login/submit/refresh) ---------- */
+#loadingOverlay{position:fixed;inset:0;z-index:9998;display:none;align-items:center;justify-content:center;background:rgba(5,46,21,.55);backdrop-filter:blur(2px)}
+#loadingOverlay.show{display:flex}
+.loading-box{display:flex;flex-direction:column;align-items:center;gap:14px;background:linear-gradient(180deg,#0d7a3e,#073d1c);border:2px solid rgba(255,210,31,.7);border-radius:26px;padding:28px 40px;box-shadow:0 22px 55px rgba(0,0,0,.45);animation:loadingIn .25s ease both}
+@keyframes loadingIn{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:scale(1)}}
+.loading-ring{position:relative;width:104px;height:104px;border-radius:50%;display:flex;align-items:center;justify-content:center;animation:loadingPulse 1.2s ease-in-out infinite}
+.loading-ring::before{content:'';position:absolute;inset:0;border-radius:50%;border:5px solid rgba(255,255,255,.25);border-top-color:#ffd21f;border-right-color:#ff6b6b;animation:loadingSpin .85s linear infinite}
+.loading-ring img{width:88px;height:88px;border-radius:50%;object-fit:cover;background:#fff}
+@keyframes loadingSpin{to{transform:rotate(360deg)}}
+@keyframes loadingPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,210,31,.45)}50%{box-shadow:0 0 0 14px rgba(255,210,31,0)}}
+.loading-text{color:#fff;font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-size:21px;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+.loading-dots i{font-style:normal;animation:loadingDot 1s ease-in-out infinite}
+.loading-dots i:nth-child(2){animation-delay:.15s}.loading-dots i:nth-child(3){animation-delay:.3s}
+@keyframes loadingDot{0%,100%{opacity:.25}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+  .loading-box,.loading-ring,.loading-ring::before,.loading-dots i{animation:none}
+  .loading-ring::before{border-top-color:#ffd21f}
+}
