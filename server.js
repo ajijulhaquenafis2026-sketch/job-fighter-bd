@@ -17,6 +17,12 @@ const DATA_FILE = path.join(__dirname, 'data.json');
 
 let state = { admin: null, students: [], payments: [], examSets: [], results: [] };
 let pool = null;
+// Credential snapshot taken at load/reload time. save() uses it to guarantee a
+// profile/payment/status/exam write can never wipe or alter a PIN/password
+// hash: a hash may only change when credVersion was explicitly bumped
+// (PIN reset, admin recovery, admin change-password).
+let credSnapshot = null;
+const mergedAwayIds = new Set(); // duplicate student ids merged into a primary
 
 async function initDb() {
   if (process.env.DATABASE_URL) {
@@ -30,30 +36,86 @@ async function initDb() {
     state = Object.assign(state, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')));
     console.log('Database: local data.json (set DATABASE_URL for production)');
   }
+  snapshotCredentials();
+  if (mergeDuplicateStudents()) await save(); // self-heal duplicates, persist once
 }
 // Persistence: save() writes immediately and MUST be awaited before responding.
 // (The old debounced/unawaited save could be lost when a serverless function
 // froze after the response, e.g. an admin approval reverting to pending.)
 async function save() {
+  preserveCredentials(); // never let a non-credential write alter a hash/record
   if (pool) await pool.query('INSERT INTO jf_state(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=$1', [JSON.stringify(state)]);
   else fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2));
+  snapshotCredentials();
+  mergedAwayIds.clear();
 }
 // Reload latest state from Neon before each API request so a warm serverless
 // instance never serves/overwrites stale state (approval seen everywhere).
+// Returns true when duplicate student records were merged (caller persists).
+// A reload FAILURE must abort the request (see middleware): proceeding on
+// stale in-memory state and then save()-ing the whole blob would wipe newer
+// accounts/hashes written by another instance — a suspected cause of a
+// correct PIN suddenly being rejected.
 async function reloadState() {
-  if (!pool) return;
+  if (!pool) return false;
   const r = await pool.query('SELECT data FROM jf_state WHERE id=1');
   if (r.rows[0]) state = Object.assign({ admin: null, students: [], payments: [], examSets: [], results: [] }, r.rows[0].data);
+  snapshotCredentials();
+  return mergeDuplicateStudents();
+}
+function snapshotCredentials() {
+  const clone = o => JSON.parse(JSON.stringify(o));
+  credSnapshot = {
+    admin: state.admin ? { passHash: state.admin.passHash, credVersion: state.admin.credVersion || 0 } : null,
+    adminRecord: state.admin ? clone(state.admin) : null,
+    students: {},
+  };
+  for (const s of state.students)
+    credSnapshot.students[s.id] = { pinHash: s.pinHash, altPinHashes: clone(s.altPinHashes || []),
+      credVersion: s.credVersion || 0, record: clone(s) };
+}
+function preserveCredentials() {
+  if (!credSnapshot) return;
+  if (credSnapshot.admin && !state.admin) state.admin = JSON.parse(JSON.stringify(credSnapshot.adminRecord));
+  else if (credSnapshot.admin && state.admin && credSnapshot.admin.passHash &&
+      state.admin.passHash !== credSnapshot.admin.passHash &&
+      (state.admin.credVersion || 0) <= credSnapshot.admin.credVersion) {
+    state.admin.passHash = credSnapshot.admin.passHash;
+    state.admin.credVersion = credSnapshot.admin.credVersion;
+  }
+  for (const [sid, rec] of Object.entries(credSnapshot.students)) {
+    if (mergedAwayIds.has(sid)) continue; // intentionally merged into primary
+    const cur = state.students.find(s => s.id === sid);
+    if (!cur) { state.students.push(JSON.parse(JSON.stringify(rec.record))); continue; }
+    if (rec.pinHash && cur.pinHash !== rec.pinHash && (cur.credVersion || 0) <= rec.credVersion) {
+      cur.pinHash = rec.pinHash;
+      cur.altPinHashes = JSON.parse(JSON.stringify(rec.altPinHashes));
+      cur.credVersion = rec.credVersion;
+    }
+  }
 }
 
 // ---------- helpers ----------
 const id = () => crypto.randomBytes(8).toString('hex');
 function hash(pw) { const s = crypto.randomBytes(16).toString('hex'); return s + ':' + crypto.scryptSync(String(pw), s, 32).toString('hex'); }
 function verify(pw, stored) {
-  if (!stored || !stored.includes(':')) return false;
+  // scrypt hash format "saltHex:hashHex" (32-byte key). APP_SECRET plays no
+  // part in hashing — it only signs session tokens — so changing it can
+  // never invalidate a PIN/password, only existing sessions.
+  if (!stored || typeof stored !== 'string' || !stored.includes(':')) return false;
   const [s, h] = stored.split(':');
-  const calc = crypto.scryptSync(String(pw), s, 32);
-  return crypto.timingSafeEqual(calc, Buffer.from(h, 'hex'));
+  if (!s || !/^[0-9a-f]+$/i.test(h || '')) return false;
+  const expected = Buffer.from(h, 'hex');
+  const calc = crypto.scryptSync(String(pw ?? ''), s, 32);
+  return expected.length === calc.length && crypto.timingSafeEqual(calc, expected);
+}
+// Timing-safe comparison for the admin setup/recovery key (env var only;
+// the value is never logged, returned, or shipped to the client).
+function secretEquals(given, expected) {
+  if (!given || !expected) return false;
+  const a = crypto.createHash('sha256').update(String(given)).digest();
+  const b = crypto.createHash('sha256').update(String(expected)).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 function token(payload) {
   const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 7 * 864e5 })).toString('base64url');
@@ -61,12 +123,14 @@ function token(payload) {
   return body + '.' + sig;
 }
 function auth(req, role) {
-  const t = (req.headers.authorization || '').replace('Bearer ', '');
-  const [body, sig] = t.split('.');
-  if (!body || crypto.createHmac('sha256', SECRET).update(body).digest('base64url') !== sig) return null;
-  const p = JSON.parse(Buffer.from(body, 'base64url').toString());
-  if (p.exp < Date.now() || (role && p.role !== role)) return null;
-  return p;
+  try {
+    const t = (req.headers.authorization || '').replace('Bearer ', '');
+    const [body, sig] = t.split('.');
+    if (!body || !sig || crypto.createHmac('sha256', SECRET).update(body).digest('base64url') !== sig) return null;
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString());
+    if (p.exp < Date.now() || (role && p.role !== role)) return null;
+    return p;
+  } catch { return null; }
 }
 // Phone/PIN normalization: users (and browser autofill) may enter +880…,
 // 880…, spaces/dashes, or Bengali digits (০১৭…). All must match the stored
@@ -83,18 +147,113 @@ function normPhone(p) {
 const normPin = p => bnDigits(p).replace(/\s/g, '');
 const phoneOk = p => /^01[3-9]\d{8}$/.test(normPhone(p));
 const findStudentByPhone = phone => state.students.find(x => normPhone(x.phone) === normPhone(phone));
+const findStudentsByPhone = phone => state.students.filter(x => normPhone(x.phone) === normPhone(phone));
+// A merged account may carry alternate hashes from duplicate records; any of
+// them is a PIN the owner legitimately set for this number, so all verify.
+const verifyStudentPin = (s, pin) => [s.pinHash, ...(s.altPinHashes || [])].some(h => verify(pin, h));
 function studentStatus(s) {
   if (s.status === 'active' && s.expiry && new Date(s.expiry) < new Date()) return 'expired';
   return s.status;
 }
+const FREE_EXAM_LIMIT = 3;
+// Plan model: 'active' = Premium (paid, unlimited until expiry). Everyone
+// else (free / pending premium request / expired / rejected) is on the free
+// tier with exactly FREE_EXAM_LIMIT built-in exam attempts total, counted
+// server-side at exam START so starting many exams cannot bypass the limit.
+// freeUsed is never reset by payment, approval, expiry or profile edits.
+function examAccess(s) {
+  const premium = studentStatus(s) === 'active';
+  const used = Math.max(0, Number(s.freeUsed) || 0);
+  return { premium, plan: premium ? 'premium' : 'free', freeUsed: used,
+    freeLimit: FREE_EXAM_LIMIT, freeRemaining: premium ? null : Math.max(0, FREE_EXAM_LIMIT - used) };
+}
 function pubStudent(s) {
-  return { id: s.id, name: s.name, phone: s.phone, photo: s.photo || '', status: studentStatus(s), expiry: s.expiry || null, created: s.created };
+  const access = examAccess(s);
+  return { id: s.id, name: s.name, phone: s.phone, photo: s.photo || '', status: studentStatus(s),
+    expiry: s.expiry || null, created: s.created,
+    plan: access.plan, premium: access.premium, freeUsed: access.freeUsed,
+    freeLimit: access.freeLimit, freeRemaining: access.freeRemaining };
+}
+// Self-healing merge of duplicate student records for the same number.
+// Duplicates could exist from older phone formats (+880… stored as-is) or a
+// concurrent-signup race; login used to check only the FIRST record, so the
+// correct PIN was rejected when it belonged to the other duplicate.
+// Merge choice (documented): primary = best status (active > pending >
+// expired > rejected), then earliest created. ALL distinct PIN hashes are
+// kept (primary + altPinHashes) so no remembered PIN is lost; an admin PIN
+// reset replaces them all with one new PIN. Status = best of the group,
+// expiry = latest, payments/results/staging are remapped to the primary —
+// nothing is deleted except the duplicate shell records themselves.
+function mergeDuplicateStudents() {
+  let changed = false;
+  const groups = new Map();
+  for (const s of state.students) {
+    const p = normPhone(s.phone);
+    if (!phoneOk(p)) continue;
+    if (!groups.has(p)) groups.set(p, []);
+    groups.get(p).push(s);
+  }
+  for (const [phone, list] of groups) {
+    for (const s of list) if (s.phone !== phone) { s.phone = phone; changed = true; }
+    if (list.length < 2) continue;
+    changed = true;
+    const rank = s => ({ active: 0, pending: 1, free: 2, expired: 3, rejected: 4 }[studentStatus(s)] ?? 4);
+    const sorted = [...list].sort((a, b) => rank(a) - rank(b) ||
+      String(a.created || '').localeCompare(String(b.created || '')));
+    const primary = sorted[0], others = sorted.slice(1);
+    const hashes = [];
+    for (const s of sorted)
+      for (const h of [s.pinHash, ...(s.altPinHashes || [])])
+        if (h && !hashes.includes(h)) hashes.push(h);
+    if (hashes.length) { primary.pinHash = hashes[0]; primary.altPinHashes = hashes.slice(1); }
+    primary.credVersion = Math.max(...list.map(s => s.credVersion || 0));
+    const expiries = list.map(s => s.expiry).filter(Boolean).sort();
+    if (expiries.length) primary.expiry = expiries[expiries.length - 1];
+    if (list.some(s => studentStatus(s) === 'active')) primary.status = 'active';
+    else if (list.some(s => s.status === 'pending')) primary.status = 'pending';
+    else if (list.some(s => s.status === 'free')) primary.status = 'free';
+    else primary.status = primary.status || 'free';
+    primary.freeUsed = Math.max(...list.map(s => Number(s.freeUsed) || 0)); // attempts never regained by merging
+    if (!primary.photo) { const w = list.find(s => s.photo); if (w) primary.photo = w.photo; }
+    if (!primary.name) { const w = list.find(s => s.name); if (w) primary.name = w.name; }
+    const created = list.map(s => s.created).filter(Boolean).sort();
+    if (created.length) primary.created = created[0];
+    for (const o of others) {
+      mergedAwayIds.add(o.id);
+      for (const p of state.payments) if (p.studentId === o.id) p.studentId = primary.id;
+      for (const r of state.results) if (r.studentId === o.id) r.studentId = primary.id;
+      if (state._staging) for (const k of Object.keys(state._staging))
+        if (state._staging[k].studentId === o.id) state._staging[k].studentId = primary.id;
+    }
+    state.students = state.students.filter(s => !others.includes(s));
+  }
+  return changed;
 }
 function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
-app.use('/api', async (req, res, next) => { try { await reloadState(); } catch (e) { console.error('reload error', e.message); } next(); });
+// Serialize API requests within this instance: state is one JSON blob, so
+// two interleaved requests (reload → modify → save) could otherwise let the
+// later save overwrite the earlier one's account/hash/payment changes.
+// Reload failure aborts with 503 instead of writing stale state back.
+let apiQueue = Promise.resolve();
+app.use('/api', (req, res, next) => {
+  let release;
+  const prev = apiQueue;
+  apiQueue = new Promise(r => { release = r; });
+  prev.then(async () => {
+    res.on('finish', release);
+    res.on('close', release);
+    try {
+      if (await reloadState()) await save(); // persist duplicate merge once
+    } catch (e) {
+      console.error('state reload error', e.message);
+      return res.status(503).json({ error: 'সার্ভার সাময়িকভাবে সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করো — তোমার অ্যাকাউন্ট ও PIN ঠিক আছে।', code: 'STATE_RELOAD_FAILED' });
+    }
+    next();
+  }).catch(e => { release(); next(e); });
+});
 
 // ---------- PWA: manifest, service worker, icons (Add to Home Screen) ----------
 // Additive only: no API/auth/data behaviour changes. Icons are decoded from
@@ -125,12 +284,44 @@ app.get('/sw.js', (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 const wrap = fn => (req, res) => fn(req, res).catch(e => res.status(500).json({ error: e.message }));
-const needStudent = (req, res) => { const a = auth(req, 'student'); if (!a) { res.status(401).json({ error: 'আবার সাইন ইন করো' }); return null; } const s = state.students.find(x => x.id === a.id); if (!s) { res.status(401).json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি' }); return null; } return s; };
-const needAdmin = (req, res) => { const a = auth(req, 'admin'); if (!a) { res.status(401).json({ error: 'অ্যাডমিন লগইন দরকার' }); return null; } return a; };
+// Session tokens carry cv (credential version). A PIN/password reset bumps
+// the record's credVersion, which invalidates every older token. Tokens
+// issued before this field existed have no cv and count as version 0, so
+// existing sessions keep working until a reset actually happens.
+const needStudent = (req, res) => { const a = auth(req, 'student'); if (!a) { res.status(401).json({ error: 'আবার সাইন ইন করো', code: 'SESSION_INVALID' }); return null; } const s = state.students.find(x => x.id === a.id); if (!s) { res.status(401).json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি', code: 'ACCOUNT_NOT_FOUND' }); return null; } if ((a.cv || 0) !== (s.credVersion || 0)) { res.status(401).json({ error: 'PIN বদলানো হয়েছে। নতুন PIN দিয়ে আবার সাইন ইন করো।', code: 'SESSION_INVALIDATED' }); return null; } return s; };
+// Every authenticated admin endpoint goes through needAdmin. A valid
+// STUDENT token gets 403 (never admin data); no/invalid token gets 401.
+// (Setup/recovery are the only unauthenticated admin routes, guarded by
+// the server-side ADMIN_SETUP_KEY instead.)
+const needAdmin = (req, res) => { const a = auth(req, 'admin'); if (a && state.admin && (a.cv || 0) === (state.admin.credVersion || 0)) return a; if (auth(req, 'student')) { res.status(403).json({ error: 'এই অংশ শুধু অ্যাডমিনের জন্য।', code: 'ADMIN_ONLY' }); return null; } res.status(401).json({ error: 'অ্যাডমিন লগইন দরকার', code: 'ADMIN_LOGIN_REQUIRED' }); return null; };
 
-app.get('/api/config', (req, res) => res.json({ payNumber: PAY_NUMBER, price: PRICE, days: DAYS, adminSetup: !!state.admin }));
+app.get('/api/config', (req, res) => res.json({ payNumber: PAY_NUMBER, price: PRICE, days: DAYS, freeLimit: FREE_EXAM_LIMIT, adminSetup: !!state.admin }));
 
-// ---------- student auth & paid sign-up ----------
+// ---------- student auth: free sign-up + Premium (paid) sign-up ----------
+// Free account: name + mobile + PIN, no TrxID, immediate sign-in, exactly
+// 3 built-in exam attempts. An existing number is never overwritten: with
+// the correct PIN it simply signs in (plan/status/PIN untouched), with a
+// wrong PIN it is rejected.
+app.post('/api/free-signup', wrap(async (req, res) => {
+  const name = String((req.body && req.body.name) || '').trim().slice(0, 60);
+  const phone = normPhone(req.body && req.body.phone);
+  const pin = normPin(req.body && req.body.pin);
+  if (!name || !phoneOk(phone)) return res.status(400).json({ error: 'নাম ও সঠিক মোবাইল নম্বর দাও', code: 'INVALID_PHONE' });
+  if (!/^\d{4,6}$/.test(pin)) return res.status(400).json({ error: 'PIN ৪–৬ সংখ্যার হতে হবে', code: 'INVALID_PIN' });
+  const candidates = findStudentsByPhone(phone);
+  const existing = candidates.find(c => verifyStudentPin(c, pin));
+  if (candidates.length && !existing)
+    return res.status(400).json({ error: 'এই নম্বরে আগেই অ্যাকাউন্ট আছে; সঠিক PIN দিয়ে সাইন ইন করো। PIN ভুলে গেলে অ্যাডমিনকে বলো PIN রিসেট করে দিতে।', code: 'ACCOUNT_EXISTS_WRONG_PIN' });
+  if (existing)
+    return res.json({ ok: true, existing: true, token: token({ role: 'student', id: existing.id, cv: existing.credVersion || 0 }),
+      student: pubStudent(existing), message: 'এই নম্বরে আগেই অ্যাকাউন্ট ছিল — সাইন ইন হয়ে গেছো ✅' });
+  const s = { id: id(), name, phone, pinHash: hash(pin), altPinHashes: [], credVersion: 0,
+    photo: '', status: 'free', freeUsed: 0, expiry: null, created: new Date().toISOString() };
+  state.students.push(s);
+  await save();
+  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: 0 }), student: pubStudent(s),
+    message: `ফ্রি অ্যাকাউন্ট খোলা হয়েছে ✅ ${FREE_EXAM_LIMIT}টি পরীক্ষা ফ্রিতে দিতে পারবে।` });
+}));
 app.post('/api/signup', wrap(async (req, res) => {
   const { name, method, trxid } = req.body || {};
   const phone = normPhone(req.body && req.body.phone), sender = normPhone(req.body && req.body.sender);
@@ -141,19 +332,30 @@ app.post('/api/signup', wrap(async (req, res) => {
     return res.status(400).json({ error: 'বিকাশ/নগদ, পাঠানো নম্বর ও TrxID দাও' });
   if (state.payments.some(p => p.trxid.toLowerCase() === String(trxid).trim().toLowerCase()))
     return res.status(400).json({ error: 'এই TrxID আগে ব্যবহার হয়েছে' });
-  let s = findStudentByPhone(phone);
-  if (s && !verify(pin, s.pinHash)) return res.status(400).json({ error: 'এই নম্বরে অ্যাকাউন্ট আছে; সঠিক PIN দাও বা সাইন ইন করো' });
-  if (!s) { s = { id: id(), name, phone, pinHash: hash(pin), photo: '', status: 'pending', expiry: null, created: new Date().toISOString() }; state.students.push(s); }
+  // Re-request with an existing number must match an existing PIN (any
+  // duplicate-merged hash) and must NEVER overwrite the stored hash, expiry
+  // or active status — it only adds a new pending payment request.
+  const candidates = findStudentsByPhone(phone);
+  let s = candidates.find(c => verifyStudentPin(c, pin));
+  if (candidates.length && !s) return res.status(400).json({ error: 'এই নম্বরে অ্যাকাউন্ট আছে; সঠিক PIN দাও বা সাইন ইন করো', code: 'ACCOUNT_EXISTS_WRONG_PIN' });
+  if (!s) { s = { id: id(), name, phone, pinHash: hash(pin), altPinHashes: [], credVersion: 0, photo: '', status: 'pending', freeUsed: 0, expiry: null, created: new Date().toISOString() }; state.students.push(s); }
   s.name = name; s.phone = phone; if (studentStatus(s) !== 'active') s.status = 'pending'; // never demote an active (paid) student
   state.payments.push({ id: id(), studentId: s.id, method, sender, trxid: String(trxid).trim(), amount: PRICE, status: 'pending', created: new Date().toISOString() });
-  await await save();
-  res.json({ ok: true, token: token({ role: 'student', id: s.id }), student: pubStudent(s), message: 'রিকোয়েস্ট পেন্ডিং আছে। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই পরীক্ষা দিতে পারবে।' });
+  await save();
+  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: s.credVersion || 0 }), student: pubStudent(s), message: 'রিকোয়েস্ট পেন্ডিং আছে। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই পরীক্ষা দিতে পারবে।' });
 }));
 app.post('/api/login', wrap(async (req, res) => {
   const phone = normPhone(req.body && req.body.phone), pin = normPin(req.body && req.body.pin);
-  const s = findStudentByPhone(phone);
-  if (!s || !verify(pin, s.pinHash)) return res.status(401).json({ error: 'নম্বর বা PIN ভুল। ছাত্র অ্যাকাউন্টের PIN দাও (অ্যাডমিন পাসওয়ার্ড নয়)।' });
-  res.json({ ok: true, token: token({ role: 'student', id: s.id }), student: pubStudent(s) });
+  if (!phoneOk(phone)) return res.status(400).json({ error: 'মোবাইল নম্বরটা ঠিক ফরম্যাটে দাও (01 দিয়ে শুরু ১১ সংখ্যা)।', code: 'INVALID_PHONE' });
+  // Check every record/hash for this number, not just the first duplicate.
+  const candidates = findStudentsByPhone(phone);
+  const s = candidates.find(c => verifyStudentPin(c, pin));
+  if (!s) return res.status(401).json({
+    error: candidates.length
+      ? 'PIN মিলছে না। ছাত্র অ্যাকাউন্টের PIN দাও (অ্যাডমিন পাসওয়ার্ড নয়)। PIN ভুলে গেলে অ্যাডমিনকে বলো PIN রিসেট করে দিতে।'
+      : 'এই নম্বরে ছাত্র অ্যাকাউন্ট পাওয়া যায়নি। আগে অ্যাকাউন্ট খুলো, অথবা নম্বরটা ঠিক আছে কিনা দেখো।',
+    code: candidates.length ? 'WRONG_PIN' : 'STUDENT_NOT_FOUND' });
+  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: s.credVersion || 0 }), student: pubStudent(s) });
 }));
 app.get('/api/me', (req, res) => { const s = needStudent(req, res); if (s) res.json({ student: pubStudent(s) }); });
 app.post('/api/profile', async (req, res) => {
@@ -168,33 +370,37 @@ app.get('/api/my-status', (req, res) => {
 });
 
 // ---------- exams ----------
-function requireActive(req, res) {
-  const s = needStudent(req, res); if (!s) return null;
-  const st = studentStatus(s);
-  if (st !== 'active') { res.status(403).json({ error: st === 'expired' ? 'মেয়াদ শেষ। আবার ১০০ টাকা পাঠিয়ে নবায়ন করো।' : 'অ্যাকাউন্ট এখনো পেন্ডিং। অ্যাডমিন অ্যাকসেপ্ট করলে পরীক্ষা দিতে পারবে।', status: st }); return null; }
-  return s;
-}
+// Premium = unlimited (built-in + live tests). Free tier = exactly 3
+// built-in attempts total, counted at START (abandoning still counts, so
+// starting many exams cannot bypass); live tests are Premium-only.
+const PREMIUM_OFFER = `Premium Membership মাত্র ${PRICE} টাকায় ${DAYS} দিনের জন্য`;
 app.get('/api/exams', (req, res) => {
-  const s = requireActive(req, res); if (!s) return;
+  const s = needStudent(req, res); if (!s) return;
   const now = new Date();
   const live = state.examSets.filter(e => e.status === 'live' && (!e.startAt || new Date(e.startAt) <= now) && (!e.endAt || new Date(e.endAt) >= now))
-    .map(e => ({ id: e.id, title: e.title, subject: e.subject, count: e.questions.length, durationMin: e.durationMin, negative: e.negative }));
+    .map(e => ({ id: e.id, title: e.title, subject: e.subject, count: e.questions.length, durationMin: e.durationMin, negative: e.negative, premiumOnly: true }));
   const mine = state.results.filter(r => r.studentId === s.id).slice(-20).reverse();
-  // Additive only: question-bank sizes for the subject cards (old clients ignore this).
   const banks = { bangla: BANK.bangla.length, english: BANK.english.length, gk: BANK.gk.length, math: BANK.math.length };
   banks.mixed = banks.bangla + banks.english + banks.gk + banks.math;
-  res.json({ live, results: mine, banks });
+  res.json({ live, results: mine, banks, access: examAccess(s), student: pubStudent(s) });
 });
-app.post('/api/exams/start', async (req, res) => {
-  const s = requireActive(req, res); if (!s) return;
+app.post('/api/exams/start', wrap(async (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
   const { subject = 'mixed', count = 10, setId } = req.body || {};
+  const access = examAccess(s);
   let questions, title;
   if (setId) {
+    if (!access.premium) return res.status(403).json({
+      error: `লাইভ টেস্ট শুধু Premium শিক্ষার্থীদের জন্য। ${PREMIUM_OFFER} নিলে সব পরীক্ষা আনলিমিটেড দিতে পারবে।`,
+      code: 'PREMIUM_ONLY', access });
     const set = state.examSets.find(e => e.id === setId && e.status === 'live');
     if (!set) return res.status(404).json({ error: 'পরীক্ষা পাওয়া যায়নি' });
     questions = set.questions; title = set.title;
-    return res.json({ title, subject: set.subject, durationMin: set.durationMin, negative: set.negative, setId, questions: questions.map(q => ({ q: q.q, o: q.o })) , _key: undefined, _answers: undefined, examToken: token({ role: 'exam', sid: s.id, setId }) });
+    return res.json({ title, subject: set.subject, durationMin: set.durationMin, negative: set.negative, setId, questions: questions.map(q => ({ q: q.q, o: q.o })), examToken: token({ role: 'exam', sid: s.id, setId }), access });
   }
+  if (!access.premium && access.freeRemaining <= 0) return res.status(403).json({
+    error: `তোমার ${FREE_EXAM_LIMIT}টি ফ্রি পরীক্ষা শেষ হয়ে গেছে। ${PREMIUM_OFFER} নিলে আনলিমিটেড পরীক্ষা দিতে পারবে।`,
+    code: 'FREE_LIMIT_REACHED', access });
   // Subject-wise tests draw only from that subject's bank; 'mixed' draws
   // evenly across all four banks. Answers stay server-side in _staging.
   const SUBJECTS = ['bangla', 'english', 'gk', 'math', 'mixed'];
@@ -214,14 +420,20 @@ app.post('/api/exams/start', async (req, res) => {
   const examId = id();
   state._staging = state._staging || {};
   state._staging[examId] = { studentId: s.id, title, subject: subj, questions, created: Date.now() };
-  await await save();
-  res.json({ title, subject: subj, examId, questions: questions.map(q => ({ q: q.q, o: q.o })) });
-});
-app.post('/api/exams/submit', async (req, res) => {
-  const s = requireActive(req, res); if (!s) return;
+  if (!access.premium) s.freeUsed = access.freeUsed + 1; // counted at start, server-side
+  await save();
+  res.json({ title, subject: subj, examId, questions: questions.map(q => ({ q: q.q, o: q.o })),
+    access: examAccess(s), student: pubStudent(s) });
+}));
+app.post('/api/exams/submit', wrap(async (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
   const { examId, setId, answers = [], negative = 0 } = req.body || {};
   let questions, title, subject;
-  if (setId) { const set = state.examSets.find(e => e.id === setId); if (!set) return res.status(404).json({ error: 'পরীক্ষা পাওয়া যায়নি' }); questions = set.questions; title = set.title; subject = set.subject; }
+  if (setId) {
+    if (!examAccess(s).premium) return res.status(403).json({
+      error: `লাইভ টেস্ট শুধু Premium শিক্ষার্থীদের জন্য। ${PREMIUM_OFFER} নিলে সব পরীক্ষা আনলিমিটেড দিতে পারবে।`,
+      code: 'PREMIUM_ONLY', access: examAccess(s) });
+    const set = state.examSets.find(e => e.id === setId); if (!set) return res.status(404).json({ error: 'পরীক্ষা পাওয়া যায়নি' }); questions = set.questions; title = set.title; subject = set.subject; }
   else {
     const st = (state._staging || {})[examId];
     if (!st || st.studentId !== s.id) return res.status(400).json({ error: 'পরীক্ষার তথ্য পাওয়া যায়নি, আবার শুরু করো' });
@@ -236,8 +448,8 @@ app.post('/api/exams/submit', async (req, res) => {
   const score = Math.round((correct - wrong * Number(negative || 0)) * 100) / 100;
   const result = { id: id(), studentId: s.id, title, subject, score, total: questions.length, correct, wrong, created: new Date().toISOString() };
   state.results.push(result); await save();
-  res.json({ result, analysis });
-});
+  res.json({ result, analysis, access: examAccess(s), student: pubStudent(s) });
+}));
 
 
 // ---------- weekly leaderboard (Asia/Dhaka week, Mon-Sun) ----------
@@ -277,29 +489,106 @@ app.get('/api/leaderboard', (req, res) => {
 });
 
 // ---------- admin ----------
-app.post('/api/admin/setup', async (req, res) => {
-  if (state.admin) return res.status(400).json({ error: 'অ্যাডমিন অ্যাকাউন্ট আগেই খোলা আছে; লগইন করো' });
+app.post('/api/admin/setup', wrap(async (req, res) => {
+  if (state.admin) return res.status(400).json({ error: 'অ্যাডমিন অ্যাকাউন্ট আগেই খোলা আছে; লগইন করো', code: 'ADMIN_ALREADY_SETUP' });
   const setupKey = process.env.ADMIN_SETUP_KEY;
-  if (setupKey && req.body.setupKey !== setupKey) return res.status(403).json({ error: 'সেটআপ কী ভুল' });
+  if (setupKey && !secretEquals(req.body && req.body.setupKey, setupKey))
+    return res.status(403).json({ error: 'সেটআপ কী ভুল হয়েছে। নিজের বানানো সেটআপ শব্দটা ঠিক করে দাও।', code: 'WRONG_SETUP_KEY' });
   const password = req.body && req.body.password;
   const phone = normPhone(req.body && req.body.phone);
-  if (!phoneOk(phone) || String(password || '').length < 6) return res.status(400).json({ error: 'সঠিক নম্বর ও কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দাও' });
-  state.admin = { phone, passHash: hash(password) }; await save();
-  res.json({ ok: true, token: token({ role: 'admin' }) });
-});
+  if (!phoneOk(phone)) return res.status(400).json({ error: 'মোবাইল নম্বরটা ঠিক ফরম্যাটে দাও (01 দিয়ে শুরু ১১ সংখ্যা)।', code: 'INVALID_PHONE' });
+  if (String(password || '').length < 6) return res.status(400).json({ error: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।', code: 'PASSWORD_TOO_SHORT' });
+  state.admin = { phone, passHash: hash(password), credVersion: 0, photo: '' }; await save();
+  res.json({ ok: true, token: token({ role: 'admin', cv: 0 }) });
+}));
 app.post('/api/admin/login', (req, res) => {
   const password = req.body && req.body.password;
-  const phone = normPhone(req.body && req.body.phone);
-  if (!state.admin) return res.status(400).json({ error: 'আগে অ্যাডমিন অ্যাকাউন্ট খুলতে হবে', needSetup: true });
-  if (normPhone(state.admin.phone) !== phone || !verify(password, state.admin.passHash)) return res.status(401).json({ error: 'নম্বর বা পাসওয়ার্ড ভুল' });
-  res.json({ ok: true, token: token({ role: 'admin' }) });
+  const phone = normPhone(req.body && req.body.phone); // +880/880/spaces/Bangla digits all OK
+  if (!phoneOk(phone)) return res.status(400).json({ error: 'মোবাইল নম্বরটা ঠিক ফরম্যাটে দাও (01 দিয়ে শুরু ১১ সংখ্যা)।', code: 'INVALID_PHONE' });
+  if (!state.admin) return res.status(400).json({ error: 'এখনো অ্যাডমিন অ্যাকাউন্ট খোলা হয়নি। আগে অ্যাডমিন অ্যাকাউন্ট খুলো।', code: 'ADMIN_NOT_SETUP', needSetup: true });
+  if (normPhone(state.admin.phone) !== phone)
+    return res.status(401).json({ error: 'এই নম্বরটা অ্যাডমিন নম্বর নয়। অ্যাডমিনের নিজের নম্বরটা দাও।', code: 'NOT_ADMIN_NUMBER' });
+  if (!password) return res.status(400).json({ error: 'অ্যাডমিন পাসওয়ার্ড দাও।', code: 'PASSWORD_REQUIRED' });
+  if (!verify(password, state.admin.passHash))
+    return res.status(401).json({ error: 'অ্যাডমিন পাসওয়ার্ড ভুল হয়েছে। ছাত্র PIN নয়, অ্যাডমিন পাসওয়ার্ড দাও। ভুলে গেলে নিচে "পাসওয়ার্ড ভুলে গেছো?" চাপো।', code: 'WRONG_PASSWORD' });
+  res.json({ ok: true, token: token({ role: 'admin', cv: state.admin.credVersion || 0 }) });
 });
-app.post('/api/admin/change-password', async (req, res) => {
+// Admin password recovery: admin number + ADMIN_SETUP_KEY (server env var
+// only, timing-safe compare, never exposed to the client) + new password
+// twice. Rate-limited per IP+number: 5 wrong attempts lock recovery for
+// 15 minutes (normal admin login is NOT locked). Resets only the password
+// hash + credVersion (old admin sessions die); every other record —
+// students, payments, results, exam sets, admin photo — is preserved.
+const recoveryAttempts = new Map();
+const RECOVERY_MAX_FAILS = 5, RECOVERY_LOCK_MS = 15 * 60e3;
+app.post('/api/admin/recover', wrap(async (req, res) => {
+  const b = req.body || {};
+  const phone = normPhone(b.phone);
+  const newPassword = String(b.newPassword || '');
+  if (!phoneOk(phone)) return res.status(400).json({ error: 'মোবাইল নম্বরটা ঠিক ফরম্যাটে দাও (01 দিয়ে শুরু ১১ সংখ্যা)।', code: 'INVALID_PHONE' });
+  if (!state.admin) return res.status(400).json({ error: 'এখনো অ্যাডমিন অ্যাকাউন্ট খোলা হয়নি — রিসেটের দরকার নেই, আগে অ্যাডমিন অ্যাকাউন্ট খুলো।', code: 'ADMIN_NOT_SETUP', needSetup: true });
+  if (newPassword.length < 6) return res.status(400).json({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।', code: 'PASSWORD_TOO_SHORT' });
+  if (b.confirmPassword !== undefined && String(b.confirmPassword) !== newPassword)
+    return res.status(400).json({ error: 'দুইবার নতুন পাসওয়ার্ড এক হয়নি। দুই জায়গায় একই পাসওয়ার্ড দাও।', code: 'PASSWORD_MISMATCH' });
+  const setupKey = process.env.ADMIN_SETUP_KEY;
+  if (!setupKey) return res.status(503).json({ error: 'সার্ভারে সেটআপ কী বসানো নেই, তাই এভাবে রিসেট করা যাচ্ছে না। হোস্টিংয়ের Environment Variables-এ ADMIN_SETUP_KEY বসাতে হবে।', code: 'RECOVERY_NOT_CONFIGURED' });
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || req.socket.remoteAddress || '').split(',')[0].trim();
+  const rateKey = ip + '|' + phone;
+  const now = Date.now();
+  let rate = recoveryAttempts.get(rateKey);
+  if (!rate || now - rate.windowStart > RECOVERY_LOCK_MS) { rate = { fails: 0, lockedUntil: 0, windowStart: now }; recoveryAttempts.set(rateKey, rate); }
+  if (rate.lockedUntil > now) {
+    const mins = Math.ceil((rate.lockedUntil - now) / 60e3);
+    return res.status(429).json({ error: `অনেকবার ভুল চেষ্টা হয়েছে। ${mins} মিনিট পরে আবার চেষ্টা করো।`, code: 'RECOVERY_LOCKED' });
+  }
+  const fail = (status, error, code) => {
+    rate.fails++;
+    if (rate.fails >= RECOVERY_MAX_FAILS) {
+      rate.lockedUntil = now + RECOVERY_LOCK_MS;
+      return res.status(429).json({ error: 'অনেকবার ভুল চেষ্টা হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করো।', code: 'RECOVERY_LOCKED' });
+    }
+    return res.status(status).json({ error, code });
+  };
+  if (normPhone(state.admin.phone) !== phone)
+    return fail(401, 'এই নম্বরটা অ্যাডমিন নম্বর নয়। অ্যাডমিনের নিজের নম্বরটা দাও।', 'NOT_ADMIN_NUMBER');
+  if (!secretEquals(b.setupKey, setupKey))
+    return fail(403, 'সেটআপ কী ভুল হয়েছে। নিজের বানানো সেটআপ শব্দটা ঠিক করে দাও।', 'WRONG_SETUP_KEY');
+  state.admin.passHash = hash(newPassword);
+  state.admin.credVersion = (state.admin.credVersion || 0) + 1;
+  state.admin.credUpdatedAt = new Date().toISOString();
+  recoveryAttempts.delete(rateKey);
+  await save();
+  res.json({ ok: true, message: 'অ্যাডমিন পাসওয়ার্ড রিসেট হয়েছে ✅ এখন নতুন পাসওয়ার্ড দিয়ে অ্যাডমিন লগইন করো।' });
+}));
+app.post('/api/admin/change-password', wrap(async (req, res) => {
   if (!needAdmin(req, res)) return;
-  if (!verify(req.body.oldPassword, state.admin.passHash)) return res.status(401).json({ error: 'পুরনো পাসওয়ার্ড ভুল' });
-  if (String(req.body.newPassword || '').length < 6) return res.status(400).json({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে' });
-  state.admin.passHash = hash(req.body.newPassword); await save(); res.json({ ok: true });
-});
+  if (!verify(req.body.oldPassword, state.admin.passHash)) return res.status(401).json({ error: 'পুরনো পাসওয়ার্ড ভুল', code: 'WRONG_PASSWORD' });
+  if (String(req.body.newPassword || '').length < 6) return res.status(400).json({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে', code: 'PASSWORD_TOO_SHORT' });
+  state.admin.passHash = hash(req.body.newPassword);
+  state.admin.credVersion = (state.admin.credVersion || 0) + 1; // other sessions die
+  state.admin.credUpdatedAt = new Date().toISOString();
+  await save();
+  res.json({ ok: true, token: token({ role: 'admin', cv: state.admin.credVersion }) });
+}));
+// Student PIN reset (admin only): the immediate unblock when a student's
+// PIN is rejected. Only the hash changes — status, expiry, payments and
+// results are preserved; the student's old sessions are invalidated.
+app.post('/api/admin/students/:id/reset-pin', wrap(async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  const s = state.students.find(x => x.id === req.params.id);
+  if (!s) return res.status(404).json({ error: 'শিক্ষার্থী পাওয়া যায়নি', code: 'STUDENT_NOT_FOUND' });
+  const pin = normPin((req.body || {}).pin ?? (req.body || {}).newPin);
+  const confirm = (req.body || {}).confirmPin;
+  if (!/^\d{4,6}$/.test(pin)) return res.status(400).json({ error: 'নতুন PIN ৪–৬ সংখ্যার হতে হবে।', code: 'INVALID_PIN' });
+  if (confirm !== undefined && normPin(confirm) !== pin)
+    return res.status(400).json({ error: 'দুইবার PIN এক হয়নি। দুই জায়গায় একই PIN দাও।', code: 'PIN_MISMATCH' });
+  s.pinHash = hash(pin);
+  s.altPinHashes = [];
+  s.credVersion = (s.credVersion || 0) + 1;
+  s.credUpdatedAt = new Date().toISOString();
+  await save();
+  res.json({ ok: true, student: pubStudent(s), message: 'PIN রিসেট হয়েছে ✅ শিক্ষার্থীকে নতুন PIN জানিয়ে দাও। আগের PIN আর চলবে না।' });
+}));
 app.post('/api/admin/profile-photo', async (req, res) => {
   if (!needAdmin(req, res)) return; // admin only; students get 401
   const photo = String((req.body || {}).photo ?? '');
@@ -321,6 +610,8 @@ app.get('/api/admin/dashboard', (req, res) => {
       students: students.length,
       pending: students.filter(s => s.status === 'pending').length,
       active: students.filter(s => s.status === 'active').length,
+      premium: students.filter(s => s.premium).length,
+      free: students.filter(s => !s.premium).length,
       expired: students.filter(s => s.status === 'expired').length,
       incomeTotal: approved.reduce((a, p) => a + p.amount, 0),
       incomeMonth: approved.filter(p => (p.reviewedAt || p.created).startsWith(month)).reduce((a, p) => a + p.amount, 0),
@@ -340,7 +631,10 @@ app.post('/api/admin/review', async (req, res) => {
     if (p.status === 'approved') return res.json({ ok: true, alreadyApproved: true }); // one accept = full 30 days, no re-accept needed
     p.status = 'approved'; p.reviewedAt = new Date().toISOString();
     if (s) { s.status = 'active'; const base = s.expiry && new Date(s.expiry) > new Date() ? new Date(s.expiry) : new Date(); s.expiry = new Date(base.getTime() + DAYS * 864e5).toISOString(); }
-  } else { p.status = 'rejected'; p.reviewedAt = new Date().toISOString(); if (s && studentStatus(s) !== 'active') s.status = 'rejected'; }
+  } else { p.status = 'rejected'; p.reviewedAt = new Date().toISOString();
+    // Rejected Premium request falls back to the free tier (attempts kept),
+    // never demotes a currently-active Premium student.
+    if (s && studentStatus(s) !== 'active') s.status = (s.expiry && new Date(s.expiry) < new Date()) ? 'expired' : 'free'; }
   await save(); res.json({ ok: true });
 });
 app.post('/api/admin/exam-sets', async (req, res) => {

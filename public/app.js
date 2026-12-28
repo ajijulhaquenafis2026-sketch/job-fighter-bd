@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const app = $('#app');
-let cfg = { payNumber: '01760655353', price: 100, days: 30, adminSetup: false };
+let cfg = { payNumber: '01760655353', price: 100, days: 30, freeLimit: 3, adminSetup: false };
 let me = JSON.parse(localStorage.getItem('jf_student') || 'null');
 let sToken = localStorage.getItem('jf_stoken') || '';
 let aToken = sessionStorage.getItem('jf_atoken') || '';
@@ -230,8 +230,8 @@ function viewLogin(loginMsg) {
       <button class="sl-login-btn" id="login"><span class="sl-enter" aria-hidden="true">➜</span> সাইন ইন করুন <span aria-hidden="true">→</span></button>
       <div id="m"></div>
       <div class="sl-divider"><span>অথবা</span></div>
-      <button class="sl-dashed" id="goSignup" title="নতুন অ্যাকাউন্ট"><span class="sl-coin" aria-hidden="true">🪙</span> মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন</button>
-      <button class="sl-dashed" id="goAdmin"><span class="sl-admin-icon" aria-hidden="true">👤</span> অ্যাডমিন লগইন</button>
+      <button class="sl-dashed" id="goFreeSignup" title="ফ্রি অ্যাকাউন্ট"><span class="sl-coin" aria-hidden="true">🆓</span> ফ্রি অ্যাকাউন্ট খুলুন</button>
+      <button class="sl-dashed discreet" id="goAdmin"><span class="sl-admin-icon" aria-hidden="true">👤</span> অ্যাডমিন লগইন</button>
       <a class="sl-wa" href="${WA_LINK}" target="_blank" rel="noopener">
         <span class="sl-wa-icon">${WA_SVG}</span>
         <span class="sl-wa-text"><b>হোয়াটসঅ্যাপ সাপোর্ট</b><b>${WA_NUMBER}</b></span>
@@ -254,23 +254,53 @@ function viewLogin(loginMsg) {
       sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me)); await viewHome();
     } catch (err) { msg('#m', err.message); }
   }, e.currentTarget);
-  $('#goSignup').onclick = viewSignup;
+  $('#goFreeSignup').onclick = viewFreeSignup;
   $('#goAdmin').onclick = viewAdminLogin;
 }
+// Free account: name + mobile + PIN only. Premium offer appears only inside
+// the app after sign-in (corner button / after the free limit), never here.
+function viewFreeSignup() { document.body.classList.remove('login-mode');
+  app.innerHTML = `${hero()}<div class="card"><h2 class="center">🆓 ফ্রি অ্যাকাউন্ট খুলুন</h2>
+    <p class="muted center">নাম, মোবাইল নম্বর আর PIN দিলেই অ্যাকাউন্ট খুলে যাবে। ${bn(cfg.freeLimit || 3)}টি পরীক্ষা একদম ফ্রিতে দিতে পারবে।</p>
+    <label>নাম</label><input id="name" autocomplete="name">
+    <label>মোবাইল নম্বর</label><input id="phone" name="student-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX">
+    <label>PIN বানাও (৪–৬ সংখ্যা)</label>
+    <div class="pin-wrap"><input id="pin" name="student-pin" type="password" inputmode="numeric" autocomplete="off" value="">
+    <button type="button" class="pin-eye" id="freePinEye" aria-label="PIN দেখো/লুকাও">👁</button></div>
+    <button id="go">ফ্রি অ্যাকাউন্ট খুলুন</button><div id="m"></div>
+    <button class="ghost" id="back">← সাইন ইন</button>${waSupportHTML(true)}</div>`;
+  $('#pin').value = '';
+  bindEye('freePinEye', 'pin');
+  $('#back').onclick = viewLogin;
+  $('#go').onclick = e => withLoading(async () => {
+    const phone = normPhone($('#phone').value), pin = normPin($('#pin').value);
+    if (!$('#name').value.trim()) { msg('#m', 'নাম দাও'); return; }
+    if (!/^01[3-9]\d{8}$/.test(phone)) { msg('#m', 'সঠিক ১১ সংখ্যার মোবাইল নম্বর দাও (যেমন 017XXXXXXXX)'); return; }
+    if (!/^\d{4,6}$/.test(pin)) { msg('#m', 'PIN ৪–৬ সংখ্যার হতে হবে'); return; }
+    try {
+      const d = await api('/api/free-signup', { body: { name: $('#name').value.trim(), phone, pin } });
+      sToken = d.token; me = d.student;
+      localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me));
+      await viewHome();
+    } catch (err) { msg('#m', err.message); }
+  }, e.currentTarget);
+}
 function viewSignup() { document.body.classList.remove('login-mode');
-  app.innerHTML = `${hero()}<div class="card"><h2 class="center">নতুন অ্যাকাউন্ট (${bn(cfg.price)} টাকায় ১ মাস)</h2>
+  app.innerHTML = `${hero()}<div class="card"><h2 class="center">👑 Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিনের জন্য</h2>
+    <p class="muted center">Premium নিলে ${bn(cfg.days)} দিন আনলিমিটেড সব পরীক্ষা (লাইভ টেস্টসহ) দিতে পারবে।</p>
     <div class="ok">আগে বিকাশ/নগদ <b>Send Money</b> করো এই নম্বরে: <b id="paynum">${cfg.payNumber}</b>
-    <button class="small ghost" id="copy">নম্বর কপি</button><br>তারপর নিচে তথ্য দিয়ে রিকোয়েস্ট পাঠাও। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলে ৩০ দিন পরীক্ষা দিতে পারবে।</div>
-    <label>নাম</label><input id="name">
-    <label>মোবাইল নম্বর</label><input id="phone" inputmode="numeric" placeholder="01XXXXXXXXX">
-    <label>PIN বানাও (৪–৬ সংখ্যা)</label><input id="pin" name="student-pin" type="password" inputmode="numeric" autocomplete="off">
+    <button class="small ghost" id="copy">নম্বর কপি</button><br>তারপর নিচে তথ্য দিয়ে রিকোয়েস্ট পাঠাও। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই Premium চালু হবে।</div>
+    <label>নাম</label><input id="name" value="${esc(me?.name || '')}">
+    <label>মোবাইল নম্বর</label><input id="phone" inputmode="numeric" placeholder="01XXXXXXXXX" value="${esc(me?.phone || '')}">
+    <label>${me ? 'তোমার PIN (অ্যাকাউন্টের PIN)' : 'PIN বানাও (৪–৬ সংখ্যা)'}</label><input id="pin" name="student-pin" type="password" inputmode="numeric" autocomplete="off" value="">
     <label>কোন মাধ্যমে পাঠিয়েছ?</label><select id="method"><option>bKash</option><option>Nagad</option></select>
     <label>যে নম্বর থেকে টাকা পাঠিয়েছ</label><input id="sender" inputmode="numeric" placeholder="01XXXXXXXXX">
     <label>TrxID</label><input id="trxid" placeholder="যেমন: 9HX7K2LMNP">
-    <button id="go">রিকোয়েস্ট পাঠাও</button><div id="m"></div>
-    <button class="ghost" id="back">← সাইন ইন</button>${waSupportHTML(true)}</div>`;
+    <button id="go">Premium রিকোয়েস্ট পাঠাও</button><div id="m"></div>
+    <button class="ghost" id="back">← ${me ? 'হোম' : 'সাইন ইন'}</button>${waSupportHTML(true)}</div>`;
+  $('#pin').value = '';
   $('#copy').onclick = () => navigator.clipboard.writeText(cfg.payNumber);
-  $('#back').onclick = viewLogin;
+  $('#back').onclick = () => me ? viewHome() : viewLogin();
   $('#go').onclick = async e => {
     let d = null;
     await withLoading(async () => {
@@ -292,20 +322,30 @@ async function viewHome() { document.body.classList.remove('login-mode');
     return viewLogin((e && e.message) || 'তথ্য লোড হয়নি। আবার সাইন ইন চাপো।');
   }
   const st = me.status;
-  const statusText = { active: 'সক্রিয় ✅', pending: 'পেন্ডিং ⏳ অ্যাডমিনের অনুমোদনের অপেক্ষায়', rejected: 'বাতিল ❌', expired: 'মেয়াদ শেষ ❌' }[st];
+  const premium = !!me.premium;
+  const freeRemaining = me.freeRemaining ?? (cfg.freeLimit || 3);
+  const statusText = { active: 'Premium সক্রিয় 👑', free: 'ফ্রি অ্যাকাউন্ট 🆓', pending: 'Premium রিকোয়েস্ট পেন্ডিং ⏳ অ্যাডমিনের অনুমোদনের অপেক্ষায়', rejected: 'ফ্রি অ্যাকাউন্ট 🆓', expired: 'Premium মেয়াদ শেষ ❌' }[st] || st;
   let live = [], results = [], banks = {}, board = null;
-  const [examsRes, boardRes] = await Promise.allSettled([
-    st === 'active' ? api('/api/exams') : Promise.resolve(null), api('/api/leaderboard')]);
+  const [examsRes, boardRes] = await Promise.allSettled([api('/api/exams'), api('/api/leaderboard')]);
   if (examsRes.status === 'fulfilled' && examsRes.value) { live = examsRes.value.live; results = examsRes.value.results; banks = examsRes.value.banks || {}; }
   if (boardRes.status === 'fulfilled') board = boardRes.value;
-  app.innerHTML = `${header()}<div class="card">
+  const premiumOffer = `Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিনের জন্য`;
+  app.innerHTML = `${header()}
+    <div class="premium-row">${premium
+      ? `<span class="premium-badge">👑 Premium${me.expiry ? ` • মেয়াদ ${new Date(me.expiry).toLocaleDateString('bn-BD')}` : ''}</span>`
+      : `<button class="premium-btn" id="premiumCorner">👑 ${premiumOffer}</button>`}</div>
+    <div class="card">
     <p>অবস্থা: <span class="badge ${st}">${statusText}</span>
-    ${me.expiry ? `<br><span class="muted">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</span>` : ''}</p>
+    ${premium && me.expiry ? `<br><span class="muted">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</span>` : ''}
+    <br><b>${premium ? '👑 Premium: আনলিমিটেড পরীক্ষা দিতে পারবে' : `ফ্রি পরীক্ষা বাকি: ${bn(freeRemaining)}টি`}</b>
+    ${!premium ? `<span class="muted"> (মোট ${bn(me.freeLimit || cfg.freeLimit || 3)}টি ফ্রি পরীক্ষার মধ্যে ${bn(me.freeUsed || 0)}টি দেওয়া হয়েছে)</span>` : ''}</p>
+    ${st === 'pending' ? '<p class="muted">Premium রিকোয়েস্ট পেন্ডিং আছে — অ্যাডমিন অ্যাকসেপ্ট করলেই আনলিমিটেড চালু হবে। ততক্ষণ ফ্রি পরীক্ষা দিতে পারো।</p>' : ''}
     <div class="row"><button class="ghost" id="statusBtn">আমার রিকোয়েস্টের অবস্থা</button>
     <button class="ghost" id="profileBtn">প্রোফাইল এডিট</button></div>
     <button class="ghost" id="logout">সাইন আউট</button>${installBtnHTML()}${waSupportHTML(true)}</div>
-    ${st !== 'active' ? `<div class="card"><p>${st === 'expired' || st === 'rejected' ? 'আবার ১০০ টাকা পাঠিয়ে নতুন TrxID দিয়ে রিকোয়েস্ট করো।' : 'অ্যাডমিন অ্যাকসেপ্ট করলেই পরীক্ষা চালু হবে।'}</p>
-      <button id="renew">${st === 'pending' ? 'অবস্থা আবার চেক করো' : 'নবায়ন / নতুন রিকোয়েস্ট'}</button></div>` : `
+    ${!premium && freeRemaining <= 0 ? `<div class="card center"><h3>🎯 তোমার ${bn(me.freeLimit || 3)}টি ফ্রি পরীক্ষা শেষ</h3>
+      <p>আরও পরীক্ষা দিতে Premium নাও — আনলিমিটেড সব পরীক্ষা, লাইভ টেস্টসহ।</p>
+      <button class="premium-btn big" id="premiumAfterLimit">👑 ${premiumOffer}</button></div>` : `
     <div class="card"><h3>📝 মডেল টেস্ট দাও</h3>
       <p class="muted">বিষয় বেছে নাও — প্রতিটা বিষয়ে আলাদা আলাদা পরীক্ষা দিতে পারো, আবার সব বিষয় একত্রেও দিতে পারো।</p>
       <div class="subjects">
@@ -319,9 +359,12 @@ async function viewHome() { document.body.classList.remove('login-mode');
       <div class="count-row">${[10, 15, 25].map(n => `<button class="count-btn" data-count="${n}">${bn(n)}টি</button>`).join('')}</div>
       <label><input type="checkbox" id="timer" style="width:auto"> টাইমার (প্রশ্নপ্রতি ১ মিনিট)</label>
       <label><input type="checkbox" id="neg" style="width:auto"> নেগেটিভ মার্কিং (ভুলে −০.২৫)</label>
-      <button id="start">পরীক্ষা শুরু করো</button><div id="m"></div></div>
-    ${live.length ? `<div class="card"><h3>🔴 লাইভ টেস্ট ও বিশেষ পরীক্ষা</h3>
-      ${live.map(e => `<p><b>${esc(e.title)}</b> — ${bn(e.count)} প্রশ্ন <button class="small" data-set="${e.id}">শুরু করো</button></p>`).join('')}</div>` : ''}
+      <button id="start">পরীক্ষা শুরু করো</button><div id="m"></div><div id="premiumPrompt"></div></div>
+    ${live.length ? `<div class="card"><h3>🔴 লাইভ টেস্ট ও বিশেষ পরীক্ষা ${premium ? '' : '<span class="badge pending">👑 Premium-only</span>'}</h3>
+      ${premium ? '' : '<p class="muted">লাইভ টেস্ট শুধু Premium শিক্ষার্থীদের জন্য।</p>'}
+      ${live.map(e => `<p><b>${esc(e.title)}</b> — ${bn(e.count)} প্রশ্ন ${premium
+        ? `<button class="small" data-set="${e.id}">শুরু করো</button>`
+        : `<button class="small ghost" data-premium-lock="1">🔒 Premium নাও</button>`}</p>`).join('')}</div>` : ''}
     ${results.length ? `<div class="card"><h3>আমার ফলাফল</h3><table>${results.map(r =>
       `<tr><td>${esc(r.title)}</td><td>${bn(r.score)}/${bn(r.total)}</td><td>${new Date(r.created).toLocaleDateString('bn-BD')}</td></tr>`).join('')}</table></div>` : ''}`}`;
   if (board) app.innerHTML += leaderboardHTML(board);
@@ -329,7 +372,9 @@ async function viewHome() { document.body.classList.remove('login-mode');
   $('#logout').onclick = () => { sToken = ''; me = null; localStorage.removeItem('jf_stoken'); localStorage.removeItem('jf_student'); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
   $('#profileBtn').onclick = viewProfile;
-  const renew = $('#renew'); if (renew) renew.onclick = () => st === 'pending' ? viewHome() : viewSignup();
+  const premiumCorner = $('#premiumCorner'); if (premiumCorner) premiumCorner.onclick = viewSignup;
+  const premiumAfterLimit = $('#premiumAfterLimit'); if (premiumAfterLimit) premiumAfterLimit.onclick = viewSignup;
+  document.querySelectorAll('[data-premium-lock]').forEach(b => b.onclick = viewSignup);
   const start = $('#start');
   if (start) {
     let selSubject = 'mixed', selCount = 10;
@@ -344,8 +389,15 @@ async function viewHome() { document.body.classList.remove('login-mode');
     paint();
     start.onclick = () => withLoading(async () => {
       try { const d = await api('/api/exams/start', { body: { subject: selSubject, count: selCount } });
+        if (d.student) { me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); }
         runExam(d, $('#timer').checked ? d.questions.length * 60 : 0, $('#neg').checked ? 0.25 : 0);
-      } catch (e) { msg('#m', e.message); }
+      } catch (e) {
+        msg('#m', e.message);
+        if (e.code === 'FREE_LIMIT_REACHED' || e.code === 'PREMIUM_ONLY') {
+          $('#premiumPrompt').innerHTML = `<button class="premium-btn big" id="premiumFromLimit">👑 ${premiumOffer}</button>`;
+          $('#premiumFromLimit').onclick = viewSignup;
+        }
+      }
     }, start);
   }
   document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => withLoading(async () => {
@@ -428,15 +480,19 @@ function runExam(exam, seconds, negative) {
     let d;
     try { d = await withLoading(() => api('/api/exams/submit', { body: { examId: exam.examId, setId: exam.setId, answers, negative } }), $('#submit')); }
     catch (e) { submitting = false; alert(e.message); return; }
+    if (d.student) { me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); }
     app.innerHTML = `${header()}<div class="card center"><h3>${esc(d.result.title)}</h3>
       <div class="big">${bn(d.result.score)} / ${bn(d.result.total)}</div>
-      <p>সঠিক ${bn(d.result.correct)} • ভুল ${bn(d.result.wrong)}</p></div>
+      <p>সঠিক ${bn(d.result.correct)} • ভুল ${bn(d.result.wrong)}</p>
+      ${me && !me.premium ? `<p><b>ফ্রি পরীক্ষা বাকি: ${bn(me.freeRemaining ?? 0)}টি</b></p>
+        ${(me.freeRemaining ?? 0) <= 0 ? `<button class="premium-btn big" id="premiumResult">👑 Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিনের জন্য</button>` : ''}` : ''}</div>
       <div class="card"><h3>প্রশ্নভিত্তিক বিশ্লেষণ</h3>
       ${d.analysis.map((a, i) => `<div style="margin:14px 0"><b>${bn(i+1)}. ${esc(a.q)}</b> ${a.ok ? '✅' : '❌'}
         ${a.o.map((o, j) => `<button class="opt ${j === a.answer ? 'right' : (j === a.given ? 'wrong' : '')}" disabled>${'কখগঘ'[j]}. ${esc(o)}</button>`).join('')}
         ${a.explanation ? `<p class="muted">ব্যাখ্যা: ${esc(a.explanation)}</p>` : ''}</div>`).join('')}
       <button id="home">হোমে ফিরো</button></div>`;
     $('#home').onclick = e => withLoading(() => viewHome(), e.currentTarget);
+    if ($('#premiumResult')) $('#premiumResult').onclick = viewSignup;
   }
   render();
   if (seconds) timerInt = setInterval(() => { left--; const t = $('#t');
@@ -445,23 +501,111 @@ function runExam(exam, seconds, negative) {
 }
 
 // ---------- admin ----------
-function viewAdminLogin() { document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
+// Eye toggle for password/PIN fields (see exactly what was typed/autofilled).
+function bindEye(btnId, inputId) {
+  const b = document.getElementById(btnId), f = document.getElementById(inputId);
+  if (b && f) b.onclick = () => { f.type = f.type === 'password' ? 'text' : 'password'; f.focus(); };
+}
+// Distinct Bengali message per server error code, so a wrong number format,
+// a non-admin number, a wrong password and a missing admin account never
+// look like the same failure.
+const ADMIN_ERR = {
+  INVALID_PHONE: 'মোবাইল নম্বরটা ঠিক ফরম্যাটে দাও (01 দিয়ে শুরু ১১ সংখ্যা)।',
+  NOT_ADMIN_NUMBER: 'এই নম্বরটা অ্যাডমিন নম্বর নয়। অ্যাডমিনের নিজের নম্বরটা দাও।',
+  WRONG_PASSWORD: 'অ্যাডমিন পাসওয়ার্ড ভুল হয়েছে। ছাত্র PIN নয়, অ্যাডমিন পাসওয়ার্ড দাও। ভুলে গেলে নিচে "পাসওয়ার্ড ভুলে গেছো?" চাপো।',
+  ADMIN_NOT_SETUP: 'এখনো অ্যাডমিন অ্যাকাউন্ট খোলা হয়নি। আগে অ্যাডমিন অ্যাকাউন্ট খুলো।',
+  WRONG_SETUP_KEY: 'সেটআপ কী ভুল হয়েছে। নিজের বানানো সেটআপ শব্দটা ঠিক করে দাও।',
+  PASSWORD_TOO_SHORT: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।',
+  PASSWORD_MISMATCH: 'দুইবার পাসওয়ার্ড এক হয়নি। দুই জায়গায় একই পাসওয়ার্ড দাও।',
+  PASSWORD_REQUIRED: 'অ্যাডমিন পাসওয়ার্ড দাও।',
+};
+const adminErrMsg = err => ADMIN_ERR[err && err.code] || (err && err.message) || 'সমস্যা হয়েছে';
+function viewAdminLogin(loginMsg, okMsg) { document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
   const setup = !cfg.adminSetup;
+  // Distinct id/name + autocomplete="new-password": the browser must never
+  // autofill the student PIN into the admin password field (or vice versa).
   app.innerHTML = `${hero()}<div class="card"><h2 class="center">🔐 অ্যাডমিন ${setup ? 'অ্যাকাউন্ট খুলো' : 'লগইন'}</h2>
     ${setup ? '<p class="muted center">প্রথমবার: নিজের নম্বর ও পাসওয়ার্ড বানিয়ে নাও। পাসওয়ার্ড মনে রেখো।</p>' : ''}
-    <label>মোবাইল নম্বর</label><input id="phone" inputmode="numeric" value="${cfg.payNumber}">
-    <label>পাসওয়ার্ড</label><input id="pw" type="password">
-    ${setup ? '<label>পাসওয়ার্ড আবার লিখো</label><input id="pw2" type="password"><label>সেটআপ কী (যদি সেট করা থাকে)</label><input id="key">' : ''}
+    <label for="adminPhone">অ্যাডমিন মোবাইল নম্বর</label>
+    <input id="adminPhone" name="admin-phone" type="tel" inputmode="numeric" autocomplete="tel" value="${cfg.payNumber}">
+    <label for="adminPassword">অ্যাডমিন পাসওয়ার্ড (ছাত্র PIN নয়)</label>
+    <div class="pin-wrap"><input id="adminPassword" name="admin-password" type="password" autocomplete="new-password" value="">
+    <button type="button" class="pin-eye" id="adminPwEye" aria-label="পাসওয়ার্ড দেখো/লুকাও">👁</button></div>
+    ${setup ? `<label for="adminPassword2">পাসওয়ার্ড আবার লিখো</label>
+    <div class="pin-wrap"><input id="adminPassword2" name="admin-password-confirm" type="password" autocomplete="new-password" value="">
+    <button type="button" class="pin-eye" id="adminPw2Eye" aria-label="পাসওয়ার্ড দেখো/লুকাও">👁</button></div>
+    <label for="adminSetupKey">সেটআপ কী (নিজের বানানো সেটআপ শব্দ)</label>
+    <input id="adminSetupKey" name="admin-setup-key" type="password" autocomplete="off" value="">` : ''}
     <button id="go">${setup ? 'অ্যাডমিন অ্যাকাউন্ট খুলো' : 'অ্যাডমিন লগইন'}</button><div id="m"></div>
+    ${setup ? '' : '<button class="link-btn" id="forgotPw">পাসওয়ার্ড ভুলে গেছো?</button>'}
     <button class="ghost" id="back">← ফিরে যাও</button></div>`;
+  // Clear secret fields on open, whatever the browser tried to autofill.
+  $('#adminPassword').value = '';
+  if (setup) { $('#adminPassword2').value = ''; $('#adminSetupKey').value = ''; }
+  bindEye('adminPwEye', 'adminPassword');
+  if (setup) bindEye('adminPw2Eye', 'adminPassword2');
+  if (okMsg) msg('#m', okMsg, true);
+  else if (loginMsg) msg('#m', loginMsg);
   $('#back').onclick = viewLogin;
-  $('#go').onclick = e => withLoading(async () => {
+  if ($('#forgotPw')) $('#forgotPw').onclick = () => viewAdminRecovery();
+  const submit = e => withLoading(async () => {
+    const phone = normPhone($('#adminPhone').value);
+    if (!/^01[3-9]\d{8}$/.test(phone)) { msg('#m', ADMIN_ERR.INVALID_PHONE); return; }
+    if (!$('#adminPassword').value) { msg('#m', ADMIN_ERR.PASSWORD_REQUIRED); return; }
     try {
-      if (setup && $('#pw').value !== $('#pw2').value) throw new Error('দুইবার পাসওয়ার্ড এক হয়নি');
+      if (setup && $('#adminPassword').value !== $('#adminPassword2').value) throw new Error(ADMIN_ERR.PASSWORD_MISMATCH);
       const d = await api(setup ? '/api/admin/setup' : '/api/admin/login',
-        { body: { phone: normPhone($('#phone').value), password: $('#pw').value, setupKey: setup ? $('#key').value : undefined } }, true);
+        { body: { phone, password: $('#adminPassword').value, setupKey: setup ? $('#adminSetupKey').value : undefined } }, true);
       aToken = d.token; sessionStorage.setItem('jf_atoken', aToken); cfg.adminSetup = true; await viewAdmin();
-    } catch (err) { msg('#m', err.message); }
+    } catch (err) {
+      if (err && err.code === 'ADMIN_NOT_SETUP') { cfg.adminSetup = false; viewAdminLogin(ADMIN_ERR.ADMIN_NOT_SETUP); return; }
+      msg('#m', adminErrMsg(err));
+    }
+  }, e && e.currentTarget);
+  $('#go').onclick = submit;
+  $('#adminPhone').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  $('#adminPassword').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+}
+// Admin password recovery: admin number + setup key (the word Ajijul chose
+// at setup; checked only on the server) + new password twice.
+function viewAdminRecovery() { document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
+  app.innerHTML = `${hero()}<div class="card"><h2 class="center">🔑 অ্যাডমিন পাসওয়ার্ড রিসেট</h2>
+    <p class="muted center">অ্যাডমিন নম্বর, নিজের বানানো সেটআপ শব্দ (সেটআপ কী) আর নতুন পাসওয়ার্ড দাও। শিক্ষার্থী, পেমেন্ট ও পরীক্ষার সব তথ্য আগের মতোই থাকবে।</p>
+    <label for="recoveryPhone">অ্যাডমিন মোবাইল নম্বর</label>
+    <input id="recoveryPhone" name="admin-recovery-phone" type="tel" inputmode="numeric" autocomplete="tel" value="${cfg.payNumber}">
+    <label for="recoverySetupKey">সেটআপ কী (নিজের বানানো সেটআপ শব্দ)</label>
+    <div class="pin-wrap"><input id="recoverySetupKey" name="admin-recovery-setup-key" type="password" autocomplete="off" value="">
+    <button type="button" class="pin-eye" id="recoveryKeyEye" aria-label="সেটআপ কী দেখো/লুকাও">👁</button></div>
+    <label for="recoveryNewPassword">নতুন অ্যাডমিন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label>
+    <div class="pin-wrap"><input id="recoveryNewPassword" name="admin-new-password" type="password" autocomplete="new-password" value="">
+    <button type="button" class="pin-eye" id="recoveryPwEye" aria-label="পাসওয়ার্ড দেখো/লুকাও">👁</button></div>
+    <label for="recoveryConfirmPassword">নতুন পাসওয়ার্ড আবার লিখো</label>
+    <div class="pin-wrap"><input id="recoveryConfirmPassword" name="admin-new-password-confirm" type="password" autocomplete="new-password" value="">
+    <button type="button" class="pin-eye" id="recoveryPw2Eye" aria-label="পাসওয়ার্ড দেখো/লুকাও">👁</button></div>
+    <button id="recoverGo">পাসওয়ার্ড রিসেট করো</button><div id="m"></div>
+    <button class="ghost" id="back">← অ্যাডমিন লগইনে ফিরে যাও</button></div>`;
+  $('#recoverySetupKey').value = ''; $('#recoveryNewPassword').value = ''; $('#recoveryConfirmPassword').value = '';
+  bindEye('recoveryKeyEye', 'recoverySetupKey');
+  bindEye('recoveryPwEye', 'recoveryNewPassword');
+  bindEye('recoveryPw2Eye', 'recoveryConfirmPassword');
+  $('#back').onclick = () => viewAdminLogin();
+  $('#recoverGo').onclick = e => withLoading(async () => {
+    const phone = normPhone($('#recoveryPhone').value);
+    if (!/^01[3-9]\d{8}$/.test(phone)) { msg('#m', ADMIN_ERR.INVALID_PHONE); return; }
+    if (!$('#recoverySetupKey').value) { msg('#m', 'সেটআপ কী দাও — নিজের বানানো সেটআপ শব্দটা।'); return; }
+    if ($('#recoveryNewPassword').value.length < 6) { msg('#m', ADMIN_ERR.PASSWORD_TOO_SHORT); return; }
+    if ($('#recoveryNewPassword').value !== $('#recoveryConfirmPassword').value) { msg('#m', ADMIN_ERR.PASSWORD_MISMATCH); return; }
+    try {
+      const d = await api('/api/admin/recover', { body: { phone,
+        setupKey: $('#recoverySetupKey').value,
+        newPassword: $('#recoveryNewPassword').value,
+        confirmPassword: $('#recoveryConfirmPassword').value } }, true);
+      aToken = ''; sessionStorage.removeItem('jf_atoken'); // old sessions invalidated
+      viewAdminLogin(null, d.message || 'অ্যাডমিন পাসওয়ার্ড রিসেট হয়েছে ✅ এখন নতুন পাসওয়ার্ড দিয়ে অ্যাডমিন লগইন করো।');
+    } catch (err) {
+      if (err && err.code === 'ADMIN_NOT_SETUP') { cfg.adminSetup = false; viewAdminLogin(ADMIN_ERR.ADMIN_NOT_SETUP); return; }
+      msg('#m', adminErrMsg(err));
+    }
   }, e.currentTarget);
 }
 let adminTab = 'dashboard', adminData = null, editingSet = null;
@@ -531,6 +675,50 @@ function adminAvatarHTML(big) {
   return photo ? `<img class="adm-avatar${big ? ' big' : ''}" src="${photo}" alt="Admin">`
                : `<span class="adm-avatar${big ? ' big' : ''}">AH</span>`;
 }
+// Student PIN reset modal (admin panel): set a new 4–6 digit PIN twice.
+// Only the PIN changes; status/expiry/payments/results are preserved and
+// the student's old sessions are invalidated by the server.
+function openPinResetModal(studentId, name, phone) {
+  closePinResetModal();
+  const overlay = document.createElement('div');
+  overlay.id = 'pinResetModal';
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-label="PIN রিসেট">
+    <h3>🔑 PIN রিসেট</h3>
+    <p><b>${esc(name)}</b><br>${esc(phone)}</p>
+    <p class="muted">নতুন PIN বসালে আগের PIN আর চলবে না। শিক্ষার্থীকে নতুন PINটা জানিয়ে দিও। মেয়াদ, পেমেন্ট ও ফলাফল আগের মতোই থাকবে।</p>
+    <label for="resetPinNew">নতুন PIN (৪–৬ সংখ্যা)</label>
+    <div class="pin-wrap"><input id="resetPinNew" name="student-new-pin" type="password" inputmode="numeric" autocomplete="off" value="">
+    <button type="button" class="pin-eye" id="resetPinEye" aria-label="PIN দেখো/লুকাও">👁</button></div>
+    <label for="resetPinConfirm">নতুন PIN আবার লিখো</label>
+    <div class="pin-wrap"><input id="resetPinConfirm" name="student-new-pin-confirm" type="password" inputmode="numeric" autocomplete="off" value="">
+    <button type="button" class="pin-eye" id="resetPin2Eye" aria-label="PIN দেখো/লুকাও">👁</button></div>
+    <button id="resetPinSave">PIN রিসেট করো</button><div id="resetPinMsg"></div>
+    <button class="ghost" id="resetPinCancel">বাতিল</button></div>`;
+  document.body.appendChild(overlay);
+  $('#resetPinNew').value = ''; $('#resetPinConfirm').value = '';
+  bindEye('resetPinEye', 'resetPinNew');
+  bindEye('resetPin2Eye', 'resetPinConfirm');
+  $('#resetPinCancel').onclick = closePinResetModal;
+  overlay.addEventListener('click', e => { if (e.target === overlay) closePinResetModal(); });
+  $('#resetPinNew').focus();
+  $('#resetPinSave').onclick = e => withLoading(async () => {
+    const pin = normPin($('#resetPinNew').value), confirm = normPin($('#resetPinConfirm').value);
+    if (!/^\d{4,6}$/.test(pin)) { msg('#resetPinMsg', 'নতুন PIN ৪–৬ সংখ্যার হতে হবে।'); return; }
+    if (pin !== confirm) { msg('#resetPinMsg', 'দুইবার PIN এক হয়নি। দুই জায়গায় একই PIN দাও।'); return; }
+    try {
+      const d = await api('/api/admin/students/' + encodeURIComponent(studentId) + '/reset-pin',
+        { body: { pin, confirmPin: confirm } }, true);
+      closePinResetModal();
+      alert((d.message || 'PIN রিসেট হয়েছে ✅') + '\nশিক্ষার্থী: ' + name + ' (' + phone + ')');
+      await viewAdmin();
+    } catch (err) { msg('#resetPinMsg', err.message); }
+  }, e.currentTarget);
+}
+function closePinResetModal() {
+  const el = document.getElementById('pinResetModal');
+  if (el) el.remove();
+}
 async function viewAdmin() {
   try { adminData = await api('/api/admin/dashboard', {}, true); }
   catch { return viewAdminLogin(); }
@@ -582,9 +770,14 @@ async function viewAdmin() {
       <td>${p.status === 'pending' ? `<button class="small" data-approve="${p.id}">অ্যাকসেপ্ট</button><button class="small red" data-reject="${p.id}">বাতিল</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4">কোনো রিকোয়েস্ট নেই</td></tr>'}</table></div></section>`;
   } else if (adminTab === 'students') {
     body = `<section class="adm-panel"><h3 class="adm-panel-head">👥 শিক্ষার্থী ম্যানেজমেন্ট</h3>
-    <input id="search" placeholder="নাম/নম্বর দিয়ে খোঁজো"><div class="adm-table-wrap"><table id="st"><tr><th>নাম</th><th>নম্বর</th><th>অবস্থা</th><th>মেয়াদ</th></tr>
+    <p class="muted">শিক্ষার্থী PIN দিয়ে ঢুকতে না পারলে তার নামের পাশে <b>PIN রিসেট</b> চেপে নতুন PIN বসিয়ে দাও, তারপর শিক্ষার্থীকে নতুন PINটা জানিয়ে দাও। মেয়াদ, পেমেন্ট ও ফলাফল আগের মতোই থাকবে।</p>
+    <input id="search" placeholder="নাম/নম্বর দিয়ে খোঁজো"><div class="adm-table-wrap"><table id="st"><tr><th>নাম</th><th>নম্বর</th><th>প্ল্যান</th><th>অবস্থা</th><th>ফ্রি পরীক্ষা</th><th>মেয়াদ</th><th></th></tr>
     ${adminData.students.map(s => `<tr data-s="${esc(s.name)} ${esc(s.phone)}"><td>${esc(s.name)}</td><td>${esc(s.phone)}</td>
-      <td><span class="badge ${s.status}">${{active:'সক্রিয়',pending:'পেন্ডিং',rejected:'বাতিল',expired:'মেয়াদ শেষ'}[s.status] || esc(s.status)}</span></td><td>${s.expiry ? new Date(s.expiry).toLocaleDateString('bn-BD') : '—'}</td></tr>`).join('') || '<tr><td colspan="4">এখনো কোনো শিক্ষার্থী নেই</td></tr>'}</table></div></section>`;
+      <td><span class="badge ${s.premium ? 'active' : 'pending'}">${s.premium ? '👑 Premium' : '🆓 Free'}</span></td>
+      <td><span class="badge ${s.status}">${{active:'সক্রিয়',free:'ফ্রি',pending:'পেন্ডিং',rejected:'বাতিল',expired:'মেয়াদ শেষ'}[s.status] || esc(s.status)}</span></td>
+      <td>${bn(s.freeUsed || 0)}/${bn(s.freeLimit || 3)}টি ব্যবহৃত${s.premium ? '' : `<br><span class="muted">বাকি ${bn(s.freeRemaining ?? 0)}টি</span>`}</td>
+      <td>${s.expiry ? new Date(s.expiry).toLocaleDateString('bn-BD') : '—'}</td>
+      <td><button class="small" data-reset-pin="${s.id}" data-student-name="${esc(s.name)}" data-student-phone="${esc(s.phone)}">PIN রিসেট</button></td></tr>`).join('') || '<tr><td colspan="7">এখনো কোনো শিক্ষার্থী নেই</td></tr>'}</table></div></section>`;
   } else if (adminTab === 'exams') {
     body = `<section class="adm-panel"><h3 class="adm-panel-head">📝 পরীক্ষা ও প্রশ্ন</h3>
     <button id="newSet">+ নতুন পরীক্ষা বানাও</button>
@@ -633,8 +826,8 @@ async function viewAdmin() {
         ${adminData.admin?.photo ? '<button class="ghost" id="admPhotoRemove">ছবি সরাও</button>' : ''}</div>
         <div id="admPhotoMsg"></div></div>
       </div>
-      <label>পুরনো পাসওয়ার্ড</label><input id="oldPw" type="password">
-      <label>নতুন পাসওয়ার্ড</label><input id="newPw" type="password">
+      <label>পুরনো পাসওয়ার্ড</label><input id="oldPw" name="admin-old-password" type="password" autocomplete="off" value="">
+      <label>নতুন পাসওয়ার্ড</label><input id="newPw" name="admin-new-password" type="password" autocomplete="new-password" value="">
       <button id="chgPw">পাসওয়ার্ড বদলাও</button><div id="m"></div>
       ${waSupportHTML(true)}</section>`;
   }
@@ -674,6 +867,7 @@ async function viewAdmin() {
   document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { adminTab = b.dataset.goto; withLoading(() => viewAdmin(), b); });
   document.querySelectorAll('[data-approve]').forEach(b => b.onclick = () => withLoading(async () => { try { await api('/api/admin/review', { body: { paymentId: b.dataset.approve, action: 'approve' } }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b));
   document.querySelectorAll('[data-reject]').forEach(b => b.onclick = () => withLoading(async () => { try { await api('/api/admin/review', { body: { paymentId: b.dataset.reject, action: 'reject' } }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b));
+  document.querySelectorAll('[data-reset-pin]').forEach(b => b.onclick = () => openPinResetModal(b.dataset.resetPin, b.dataset.studentName, b.dataset.studentPhone));
   const search = $('#search');
   if (search) search.oninput = () => document.querySelectorAll('#st tr[data-s]').forEach(r => r.style.display = r.dataset.s.includes(search.value) ? '' : 'none');
   if ($('#newSet')) $('#newSet').onclick = () => setForm(null);
@@ -704,7 +898,10 @@ async function viewAdmin() {
       adminData.admin.photo = ''; viewAdmin(); }
     catch (e) { msg('#admPhotoMsg', e.message); } };
   if ($('#chgPw')) $('#chgPw').onclick = async () => {
-    try { await api('/api/admin/change-password', { body: { oldPassword: $('#oldPw').value, newPassword: $('#newPw').value } }, true); msg('#m', 'পাসওয়ার্ড বদলানো হয়েছে ✅', true); }
+    try { const d = await api('/api/admin/change-password', { body: { oldPassword: $('#oldPw').value, newPassword: $('#newPw').value } }, true);
+      if (d.token) { aToken = d.token; sessionStorage.setItem('jf_atoken', aToken); } // stay signed in; other sessions invalidated
+      $('#oldPw').value = ''; $('#newPw').value = '';
+      msg('#m', 'পাসওয়ার্ড বদলানো হয়েছে ✅', true); }
     catch (e) { msg('#m', e.message); }
   };
 }

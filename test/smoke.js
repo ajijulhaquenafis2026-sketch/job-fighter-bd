@@ -3,7 +3,9 @@ const { spawn } = require('child_process');
 const fs = require('fs'); const path = require('path');
 const root = path.join(__dirname, '..');
 try { fs.unlinkSync(path.join(root, 'data.json')); } catch {}
-const srv = spawn('node', ['server.js'], { cwd: root, env: { ...process.env, PORT: 3456, APP_SECRET: 'test-secret', ADMIN_SETUP_KEY: 'setup123' } });
+const mainEnv = { ...process.env, PORT: 3456, APP_SECRET: 'test-secret', ADMIN_SETUP_KEY: 'setup123' };
+delete mainEnv.DATABASE_URL; // tests must never touch the production database
+const srv = spawn('node', ['server.js'], { cwd: root, env: mainEnv });
 const B = 'http://localhost:3456';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function call(p, body, token, method) {
@@ -57,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v4', 
+  check('manifest + theme-color match splash green, SW cache v5', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v4') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v5') && swText.includes('isCode'));
   const styleCss = await (await fetch(B + '/style.css')).text();
   check('branded loading overlay (logo ring + লোড হচ্ছে + aria + finally hide)', 
     appJs.includes('loadingOverlay') && appJs.includes('লোড হচ্ছে') &&
@@ -94,7 +96,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     ['scenic-login','sl-header','sl-sky','Shaheed Minar','Bangladesh flag','sl-logo','sl-title',
      'সরকারি চাকরির প্রস্তুতি','প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস','মোবাইল নম্বর','PHONE_SVG','LOCK_SVG',
      '01XXXXXXXXX','আপনার PIN','সাইন ইন করুন','অথবা','sl-dashed',
-     'মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন',
+     'ফ্রি অ্যাকাউন্ট খুলুন','goFreeSignup','sl-dashed discreet',
      'অ্যাডমিন লগইন','sl-wa','হোয়াটসঅ্যাপ সাপোর্ট','sl-wave','installBtnHTML()']
       .every(x => appJs.includes(x)) &&
     !appJs.includes('official-login') &&
@@ -106,7 +108,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v4") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v5") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -127,8 +129,9 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   }
   const dup = await call('/api/signup', { name: 'x', phone: '01912345678', pin: '1234', method: 'Nagad', sender: '01912345678', trxid: 'TESTTRX001' });
   check('duplicate TrxID blocked', dup.status === 400);
-  const blocked = await call('/api/exams/start', { subject: 'gk', count: 10 }, su.data.token);
-  check('pending student exam blocked', blocked.status === 403);
+  const pendExam = await call('/api/exams/start', { subject: 'gk', count: 10 }, su.data.token);
+  check('pending Premium student can use free exams (1 of 3 counted at start)',
+    pendExam.status === 200 && pendExam.data.access.freeRemaining === 2 && pendExam.data.student.plan === 'free');
   const badSetup = await call('/api/admin/setup', { phone: '01760655353', password: 'adminpass', setupKey: 'wrong' });
   check('admin setup wrong key denied', badSetup.status === 403);
   const setup = await call('/api/admin/setup', { phone: '01760655353', password: 'adminpass', setupKey: 'setup123' });
@@ -138,7 +141,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   const dash = await call('/api/admin/dashboard', null, setup.data.token);
   check('dashboard sees payment', dash.data.payments.length === 1 && dash.data.totals.pending === 1);
   const noAdmin = await call('/api/admin/dashboard', null, su.data.token);
-  check('student cannot see dashboard', noAdmin.status === 401);
+  check('student cannot see dashboard (403)', noAdmin.status === 403 && noAdmin.data.code === 'ADMIN_ONLY');
   const approve = await call('/api/admin/review', { paymentId: dash.data.payments[0].id, action: 'approve' }, setup.data.token);
   check('approve ok', approve.status === 200);
   const dash2 = await call('/api/admin/dashboard', null, setup.data.token);
@@ -210,7 +213,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   // Admin profile photo: admin-only, persists in dashboard, removable.
   const tinyPhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==';
   const stuPhotoTry = await call('/api/admin/profile-photo', { photo: tinyPhoto }, su.data.token);
-  check('student cannot set admin profile photo', stuPhotoTry.status === 401);
+  check('student cannot set admin profile photo (403)', stuPhotoTry.status === 403);
   const badPhoto = await call('/api/admin/profile-photo', { photo: 'not-an-image' }, setup.data.token);
   check('non-image admin photo rejected', badPhoto.status === 400);
   const setPhoto = await call('/api/admin/profile-photo', { photo: tinyPhoto }, setup.data.token);
@@ -230,8 +233,323 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   const exams = await call('/api/exams', null, su.data.token);
   check('student sees live set', exams.data.live.length === 1);
   const wrongPin = await call('/api/login', { phone: '01812345678', pin: '9999' });
-  check('student wrong PIN denied', wrongPin.status === 401);
+  check('student wrong PIN denied', wrongPin.status === 401 && wrongPin.data.code === 'WRONG_PIN');
+
+  // ---------- admin login audit: normalization + distinct errors + UI ----------
+  check('admin login UI (distinct field, no student-PIN autofill, eye, forgot link, recovery form, PIN reset modal)',
+    appJs.includes('id="adminPassword"') && appJs.includes('name="admin-password"') &&
+    appJs.includes('autocomplete="new-password"') && appJs.includes("$('#adminPassword').value = ''") &&
+    appJs.includes('id="adminPwEye"') && appJs.includes('পাসওয়ার্ড ভুলে গেছো?') &&
+    appJs.includes('viewAdminRecovery') && appJs.includes('id="recoverySetupKey"') &&
+    appJs.includes('id="recoveryNewPassword"') && appJs.includes('id="recoveryConfirmPassword"') &&
+    appJs.includes("api('/api/admin/recover'") && appJs.includes('PIN রিসেট') &&
+    appJs.includes('data-reset-pin') && appJs.includes('/reset-pin') &&
+    appJs.includes('openPinResetModal') && styleCss.includes('.modal-overlay') &&
+    !appJs.includes('setup123')); // setup key value never in client code
+  check('admin dashboard mobile polish (scenery visible, 2x2 stats, swipeable menu)',
+    styleCss.includes('.adm-scene{display:block;width:340px') &&
+    styleCss.includes('@media(max-width:460px){.adm-stats{grid-template-columns:1fr 1fr}') &&
+    styleCss.includes('.adm-menu button{flex:0 0 auto}'));
+  for (const [label, phone] of [['+880', '+8801760655353'], ['880', '8801760655353'],
+      ['spaces/dashes', '01760-655 353'], ['bengali digits', '০১৭৬০৬৫৫৩৫৩']]) {
+    const r = await call('/api/admin/login', { phone, password: 'adminpass' });
+    check(`admin login with ${label} number format`, r.status === 200 && !!r.data.token);
+  }
+  const admBadFmt = await call('/api/admin/login', { phone: '12345', password: 'adminpass' });
+  check('admin login invalid number format distinct error', admBadFmt.status === 400 && admBadFmt.data.code === 'INVALID_PHONE');
+  const admNotAdmin = await call('/api/admin/login', { phone: '01812345678', password: 'adminpass' });
+  check('admin login non-admin number distinct error', admNotAdmin.status === 401 && admNotAdmin.data.code === 'NOT_ADMIN_NUMBER');
+  check('admin login wrong password distinct error', badLogin.data.code === 'WRONG_PASSWORD');
+  const stuUnknown = await call('/api/login', { phone: '01312345678', pin: '1234' });
+  check('student login unknown number distinct error', stuUnknown.status === 401 && stuUnknown.data.code === 'STUDENT_NOT_FOUND');
+  const stuBadFmt = await call('/api/login', { phone: '123', pin: '1234' });
+  check('student login invalid number format distinct error', stuBadFmt.status === 400 && stuBadFmt.data.code === 'INVALID_PHONE');
+
+  // ---------- student PIN reset from admin panel (immediate unblock) ----------
+  const dashBeforeReset = await call('/api/admin/dashboard', null, setup.data.token);
+  const targetStudent = dashBeforeReset.data.students.find(s => s.phone === '01812345678');
+  const resetPath = '/api/admin/students/' + targetStudent.id + '/reset-pin';
+  const stuResetTry = await call(resetPath, { pin: '5678', confirmPin: '5678' }, relogin.data.token);
+  check('student cannot reset PIN (admin only, 403)', stuResetTry.status === 403);
+  const badPinReset = await call(resetPath, { pin: '12', confirmPin: '12' }, setup.data.token);
+  check('PIN reset rejects short PIN', badPinReset.status === 400 && badPinReset.data.code === 'INVALID_PIN');
+  const mismatchReset = await call(resetPath, { pin: '5678', confirmPin: '8765' }, setup.data.token);
+  check('PIN reset rejects mismatched confirm', mismatchReset.status === 400 && mismatchReset.data.code === 'PIN_MISMATCH');
+  const pinReset = await call(resetPath, { pin: '5678', confirmPin: '৫৬৭৮' }, setup.data.token);
+  check('admin PIN reset ok', pinReset.status === 200 && pinReset.data.student.status === 'active');
+  const oldSession = await call('/api/me', null, relogin.data.token);
+  check('PIN reset invalidates old student session', oldSession.status === 401 && oldSession.data.code === 'SESSION_INVALIDATED');
+  const oldPinLogin = await call('/api/login', { phone: '01812345678', pin: '1234' });
+  check('old PIN fails after reset', oldPinLogin.status === 401);
+  const newPinLogin = await call('/api/login', { phone: '+8801812345678', pin: '5678' });
+  check('new PIN logs in, status/expiry preserved after reset',
+    newPinLogin.status === 200 && newPinLogin.data.student.status === 'active' &&
+    newPinLogin.data.student.expiry === expiryBefore);
+  const dashAfterReset = await call('/api/admin/dashboard', null, setup.data.token);
+  check('PIN reset preserves results/payments/students',
+    dashAfterReset.data.totals.results === dashBeforeReset.data.totals.results &&
+    dashAfterReset.data.payments.length === dashBeforeReset.data.payments.length &&
+    dashAfterReset.data.students.length === dashBeforeReset.data.students.length);
+
+  // ---------- credential preservation: profile edit / re-request / concurrency ----------
+  const profileEdit = await call('/api/profile', { name: 'টেস্ট শিক্ষার্থী ২' }, newPinLogin.data.token);
+  const afterProfile = await call('/api/login', { phone: '01812345678', pin: '5678' });
+  check('signup->accept->profile edit->re-login original PIN',
+    profileEdit.status === 200 && afterProfile.status === 200 && afterProfile.data.student.status === 'active');
+  const reRequest = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী ২', phone: '01812345678', pin: '5678', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX003' });
+  const afterReRequest = await call('/api/login', { phone: '01812345678', pin: '5678' });
+  check('payment re-request keeps PIN, active status and expiry',
+    reRequest.status === 200 && reRequest.data.student.status === 'active' &&
+    afterReRequest.status === 200 && afterReRequest.data.student.expiry === expiryBefore);
+  const concurrent = await Promise.all([
+    call('/api/profile', { name: 'টেস্ট শিক্ষার্থী ২' }, afterReRequest.data.token),
+    call('/api/signup', { name: 'টেস্ট শিক্ষার্থী ২', phone: '01812345678', pin: '5678', method: 'Nagad', sender: '01812345678', trxid: 'TESTTRX004' }),
+    call('/api/exams/start', { subject: 'gk', count: 10 }, afterReRequest.data.token),
+    call('/api/my-status', null, afterReRequest.data.token),
+  ]);
+  const afterConcurrent = await call('/api/login', { phone: '01812345678', pin: '5678' });
+  check('concurrent profile/payment/exam writes never wipe PIN or expiry',
+    concurrent.every(r => r.status === 200) && afterConcurrent.status === 200 &&
+    afterConcurrent.data.student.status === 'active' && afterConcurrent.data.student.expiry === expiryBefore);
+  const concSignups = await Promise.all([1, 2, 3].map(i =>
+    call('/api/signup', { name: 'সমান্তরাল টেস্ট', phone: '01512345678', pin: '4321', method: 'bKash', sender: '01512345678', trxid: 'CONCTRX00' + i })));
+  const dashConc = await call('/api/admin/dashboard', null, setup.data.token);
+  const concStudents = dashConc.data.students.filter(s => s.phone === '01512345678');
+  const concPayments = dashConc.data.payments.filter(p => p.student.phone === '01512345678');
+  const concLogin = await call('/api/login', { phone: '01512345678', pin: '4321' });
+  check('concurrent same-number signups create one account, keep all payments, PIN works',
+    concSignups.every(r => r.status === 200) && concStudents.length === 1 &&
+    concPayments.length === 3 && concLogin.status === 200);
+
+  // ---------- free account: 3 free exams, then Premium ----------
+  const loginSection = appJs.slice(appJs.indexOf('function viewLogin'), appJs.indexOf("$('#goAdmin').onclick"));
+  check('first page: sign-in + free signup + discreet admin + WhatsApp, NO Premium offer',
+    loginSection.includes('ফ্রি অ্যাকাউন্ট খুলুন') && loginSection.includes('অ্যাডমিন লগইন') &&
+    loginSection.includes('হোয়াটসঅ্যাপ সাপোর্ট') && !loginSection.includes('Premium') &&
+    !loginSection.includes('মাত্র') && !appJs.includes('id="goSignup"'));
+  check('Premium offer only inside (corner + after-limit + premium page)',
+    appJs.includes('id="premiumCorner"') || appJs.includes('premiumCorner') &&
+    appJs.includes('Premium Membership মাত্র') && appJs.includes('ফ্রি পরীক্ষা বাকি:') &&
+    appJs.includes('premiumAfterLimit') && styleCss.includes('.premium-btn'));
+  const freeSu = await call('/api/free-signup', { name: 'ফ্রি শিক্ষার্থী', phone: '01612345678', pin: '2468' });
+  check('free signup immediate sign-in, 3 free exams remaining',
+    freeSu.status === 200 && freeSu.data.student.status === 'free' &&
+    freeSu.data.student.plan === 'free' && freeSu.data.student.freeRemaining === 3 && !!freeSu.data.token);
+  const freeDupWrong = await call('/api/free-signup', { name: 'অন্য কেউ', phone: '+8801612345678', pin: '9999' });
+  const freeDupRight = await call('/api/free-signup', { name: 'ফ্রি শিক্ষার্থী', phone: '01612345678', pin: '2468' });
+  const freeLogin = await call('/api/login', { phone: '01612345678', pin: '2468' });
+  check('free signup duplicate number never overwrites PIN/account',
+    freeDupWrong.status === 400 && freeDupWrong.data.code === 'ACCOUNT_EXISTS_WRONG_PIN' &&
+    freeDupRight.status === 200 && freeDupRight.data.existing === true && freeLogin.status === 200);
+  const freeOnPremium = await call('/api/free-signup', { name: 'টেস্ট শিক্ষার্থী ২', phone: '01812345678', pin: '5678' });
+  check('free signup on existing Premium number signs in, Premium untouched',
+    freeOnPremium.status === 200 && freeOnPremium.data.student.status === 'active' &&
+    freeOnPremium.data.student.premium === true && freeOnPremium.data.student.expiry === expiryBefore);
+  const freeStarts = [];
+  for (let i = 0; i < 3; i++)
+    freeStarts.push(await call('/api/exams/start', { subject: 'gk', count: 10 }, freeSu.data.token));
+  const freeFourth = await call('/api/exams/start', { subject: 'gk', count: 10 }, freeSu.data.token);
+  check('exactly 3 free exams ok (counted at start), 4th blocked server-side',
+    freeStarts.every((r, i) => r.status === 200 && r.data.access.freeRemaining === 2 - i) &&
+    freeFourth.status === 403 && freeFourth.data.code === 'FREE_LIMIT_REACHED' &&
+    freeFourth.data.error.includes('Premium Membership'));
+  const freeSubmit = await call('/api/exams/submit',
+    { examId: freeStarts[0].data.examId, answers: new Array(10).fill(0), negative: 0 }, freeSu.data.token);
+  check('started free exam can still be submitted after limit reached',
+    freeSubmit.status === 200 && freeSubmit.data.student.freeRemaining === 0);
+  const dashFree = await call('/api/admin/dashboard', null, setup.data.token);
+  const liveSetId = dashFree.data.examSets[0].id;
+  const freeStudentRow = dashFree.data.students.find(s => s.phone === '01612345678');
+  check('admin sees free plan + attempts used',
+    freeStudentRow.plan === 'free' && freeStudentRow.freeUsed === 3 && freeStudentRow.freeRemaining === 0 &&
+    dashFree.data.totals.free >= 1 && dashFree.data.totals.premium >= 1);
+  const freeLive = await call('/api/exams/start', { setId: liveSetId }, freeSu.data.token);
+  const freeLiveSubmit = await call('/api/exams/submit', { setId: liveSetId, answers: [0], negative: 0 }, freeSu.data.token);
+  check('live tests are Premium-only for free students (start + submit)',
+    freeLive.status === 403 && freeLive.data.code === 'PREMIUM_ONLY' &&
+    freeLiveSubmit.status === 403 && freeLiveSubmit.data.code === 'PREMIUM_ONLY');
+  const freeToPremium = await call('/api/signup', { name: 'ফ্রি শিক্ষার্থী', phone: '01612345678', pin: '2468',
+    method: 'bKash', sender: '01612345678', trxid: 'FREETOPREM1' });
+  const pendingStart = await call('/api/exams/start', { subject: 'gk', count: 10 }, freeSu.data.token);
+  check('Premium request pending, free attempts preserved (still 0 remaining)',
+    freeToPremium.status === 200 && freeToPremium.data.student.status === 'pending' &&
+    freeToPremium.data.student.freeRemaining === 0 && pendingStart.status === 403);
+  const dashPending = await call('/api/admin/dashboard', null, setup.data.token);
+  const premPayment = dashPending.data.payments.find(p => p.trxid === 'FREETOPREM1');
+  const premApprove = await call('/api/admin/review', { paymentId: premPayment.id, action: 'approve' }, setup.data.token);
+  const premLogin = await call('/api/login', { phone: '01612345678', pin: '2468' });
+  const premStarts = await Promise.all([1, 2, 3, 4].map(() =>
+    call('/api/exams/start', { subject: 'mixed', count: 10 }, premLogin.data.token)));
+  const premLive = await call('/api/exams/start', { setId: liveSetId }, premLogin.data.token);
+  check('admin accept once = Premium 30 days, unlimited incl. live tests',
+    premApprove.status === 200 && premLogin.data.student.status === 'active' &&
+    premLogin.data.student.premium === true && !!premLogin.data.student.expiry &&
+    premStarts.every(r => r.status === 200) && premLive.status === 200);
+  const mainStillPremium = await call('/api/login', { phone: '01812345678', pin: '5678' });
+  check('existing Premium student unaffected by free tier',
+    mainStillPremium.status === 200 && mainStillPremium.data.student.premium === true &&
+    mainStillPremium.data.student.expiry === expiryBefore);
+
+  // ---------- students never see admin panel/data ----------
+  const adminApiCalls = [
+    ['GET /api/admin/dashboard', await call('/api/admin/dashboard', null, freeSu.data.token)],
+    ['POST /api/admin/review', await call('/api/admin/review', { paymentId: premPayment.id, action: 'reject' }, freeSu.data.token)],
+    ['POST /api/admin/exam-sets', await call('/api/admin/exam-sets', { title: 'x', questions: [{ q: 'q', o: ['a', 'b', 'c', 'd'], a: 0 }] }, freeSu.data.token)],
+    ['DELETE /api/admin/exam-sets/:id', await call('/api/admin/exam-sets/' + liveSetId, null, freeSu.data.token, 'DELETE')],
+    ['POST /api/admin/profile-photo', await call('/api/admin/profile-photo', { photo: '' }, freeSu.data.token)],
+    ['POST /api/admin/change-password', await call('/api/admin/change-password', { oldPassword: 'x', newPassword: 'yyyyyy' }, freeSu.data.token)],
+    ['POST /api/admin/students/:id/reset-pin', await call('/api/admin/students/' + freeStudentRow.id + '/reset-pin', { pin: '0000', confirmPin: '0000' }, freeSu.data.token)],
+  ];
+  check('student token gets 403 ADMIN_ONLY on every authenticated admin API',
+    adminApiCalls.every(([, r]) => r.status === 403 && r.data.code === 'ADMIN_ONLY' &&
+      !JSON.stringify(r.data).includes('students') && !JSON.stringify(r.data).includes('payments')));
+  const noTokenDash = await call('/api/admin/dashboard');
+  check('no token gets 401 on admin dashboard', noTokenDash.status === 401);
+  const stuMe = await call('/api/me', null, freeSu.data.token);
+  const stuExams = await call('/api/exams', null, freeSu.data.token);
+  const stuStatus = await call('/api/my-status', null, freeSu.data.token);
+  check('student responses contain no admin data or credential hashes',
+    [stuMe, stuExams, stuStatus].every(r => r.status === 200 &&
+      !JSON.stringify(r.data).includes('pinHash') && !JSON.stringify(r.data).includes('passHash') &&
+      !JSON.stringify(r.data).includes('01760655353')) &&
+    stuExams.data.live.every(e => e.premiumOnly === true));
+  const dashAfterStudentAttempts = await call('/api/admin/dashboard', null, setup.data.token);
+  check('student admin-API attempts changed nothing (live set + payment intact)',
+    dashAfterStudentAttempts.data.examSets.some(e => e.id === liveSetId) &&
+    dashAfterStudentAttempts.data.payments.find(p => p.trxid === 'FREETOPREM1').status === 'approved');
+
+  // ---------- admin password recovery via setup key ----------
+  const studentsBeforeRecovery = dashAfterStudentAttempts.data.students.length;
+  const paymentsBeforeRecovery = dashAfterStudentAttempts.data.payments.length;
+  const recWrongKey = await call('/api/admin/recover',
+    { phone: '01760655353', setupKey: 'wrong-key', newPassword: 'newadminpass', confirmPassword: 'newadminpass' });
+  check('admin recovery wrong setup key rejected', recWrongKey.status === 403 && recWrongKey.data.code === 'WRONG_SETUP_KEY');
+  const recMismatch = await call('/api/admin/recover',
+    { phone: '01760655353', setupKey: 'setup123', newPassword: 'newadminpass', confirmPassword: 'differentpass' });
+  check('admin recovery mismatched new passwords rejected', recMismatch.status === 400 && recMismatch.data.code === 'PASSWORD_MISMATCH');
+  const recNotAdmin = await call('/api/admin/recover',
+    { phone: '01812345678', setupKey: 'setup123', newPassword: 'newadminpass', confirmPassword: 'newadminpass' });
+  check('admin recovery non-admin number rejected', recNotAdmin.status === 401 && recNotAdmin.data.code === 'NOT_ADMIN_NUMBER');
+  const stillOld = await call('/api/admin/login', { phone: '01760655353', password: 'adminpass' });
+  check('failed recovery attempts keep old admin password working', stillOld.status === 200);
+  const recovered = await call('/api/admin/recover',
+    { phone: '+880 1760-655353', setupKey: 'setup123', newPassword: 'newadminpass', confirmPassword: 'newadminpass' });
+  check('admin recovery correct setup key resets password', recovered.status === 200);
+  const oldAdminLogin = await call('/api/admin/login', { phone: '01760655353', password: 'adminpass' });
+  check('old admin password fails after recovery', oldAdminLogin.status === 401 && oldAdminLogin.data.code === 'WRONG_PASSWORD');
+  const newAdminLogin = await call('/api/admin/login', { phone: '০১৭৬০৬৫৫৩৫৩', password: 'newadminpass' });
+  check('new admin password logs in after recovery', newAdminLogin.status === 200 && !!newAdminLogin.data.token);
+  const oldAdminSession = await call('/api/admin/dashboard', null, setup.data.token);
+  check('recovery invalidates old admin sessions', oldAdminSession.status === 401);
+  const dashAfterRecovery = await call('/api/admin/dashboard', null, newAdminLogin.data.token);
+  check('recovery preserves all students/payments/results',
+    dashAfterRecovery.data.students.length === studentsBeforeRecovery &&
+    dashAfterRecovery.data.payments.length === paymentsBeforeRecovery &&
+    dashAfterRecovery.data.totals.results === dashAfterStudentAttempts.data.totals.results);
+  const stuAfterRecovery = await call('/api/login', { phone: '01812345678', pin: '5678' });
+  check('student PIN still works after admin recovery', stuAfterRecovery.status === 200);
+  // Rate limit: 5 wrong keys lock recovery (but not normal admin login).
+  const lockStatuses = [];
+  for (let i = 0; i < 5; i++)
+    lockStatuses.push((await call('/api/admin/recover',
+      { phone: '01760655353', setupKey: 'wrong-' + i, newPassword: 'whatever123', confirmPassword: 'whatever123' })).status);
+  const lockedCorrect = await call('/api/admin/recover',
+    { phone: '01760655353', setupKey: 'setup123', newPassword: 'whatever123', confirmPassword: 'whatever123' });
+  const loginDuringLock = await call('/api/admin/login', { phone: '01760655353', password: 'newadminpass' });
+  check('recovery rate-limited after 5 wrong keys; admin login not locked',
+    lockStatuses[4] === 429 && lockedCorrect.status === 429 &&
+    lockedCorrect.data.code === 'RECOVERY_LOCKED' && loginDuringLock.status === 200);
+
   srv.kill();
+  await wait(400);
+
+  // ---------- duplicate-account self-healing (seeded legacy state) ----------
+  const crypto = require('crypto');
+  const seedHash = pw => { const s = crypto.randomBytes(16).toString('hex');
+    return s + ':' + crypto.scryptSync(String(pw), s, 32).toString('hex'); };
+  async function callB(base, p, body, token) {
+    const r = await fetch(base + p, { method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || '') },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  }
+  const dupExpiry = new Date(Date.now() + 20 * 864e5).toISOString();
+  fs.writeFileSync(path.join(root, 'data.json'), JSON.stringify({
+    admin: { phone: '01760655353', passHash: seedHash('adminpass2'), credVersion: 0, photo: '' },
+    students: [
+      { id: 'dupA', name: 'ডুপ্লিকেট টেস্ট', phone: '+8801812345678', pinHash: seedHash('1111'), photo: '', status: 'pending', expiry: null, created: '2026-12-01T00:00:00.000Z' },
+      { id: 'dupB', name: 'ডুপ্লিকেট টেস্ট', phone: '01812345678', pinHash: seedHash('2222'), photo: '', status: 'active', expiry: dupExpiry, created: '2026-12-02T00:00:00.000Z' },
+      { id: 'exp1', name: 'মেয়াদ শেষ টেস্ট', phone: '01912345678', pinHash: seedHash('5555'), photo: '', status: 'active', freeUsed: 3, expiry: '2026-01-01T00:00:00.000Z', created: '2025-12-01T00:00:00.000Z' },
+    ],
+    payments: [
+      { id: 'payA', studentId: 'dupA', method: 'bKash', sender: '01812345678', trxid: 'DUPTRX001', amount: 100, status: 'approved', created: '2026-12-02T00:00:00.000Z', reviewedAt: '2026-12-02T01:00:00.000Z' },
+      { id: 'payB', studentId: 'dupB', method: 'Nagad', sender: '01812345678', trxid: 'DUPTRX002', amount: 100, status: 'pending', created: '2026-12-03T00:00:00.000Z' },
+    ],
+    examSets: [],
+    results: [{ id: 'resA', studentId: 'dupA', title: 'টেস্ট', subject: 'gk', score: 5, total: 10, correct: 5, wrong: 5, created: new Date().toISOString() }],
+  }));
+  const env2 = { ...process.env, PORT: 3457, APP_SECRET: 'test-secret', ADMIN_SETUP_KEY: 'setup123' };
+  delete env2.DATABASE_URL;
+  const srv2 = spawn('node', ['server.js'], { cwd: root, env: env2 });
+  await wait(1200);
+  const B2 = 'http://localhost:3457';
+  const dupLoginNew = await callB(B2, '/api/login', { phone: '01812345678', pin: '2222' });
+  const dupLoginOld = await callB(B2, '/api/login', { phone: '01812345678', pin: '1111' });
+  check('duplicate accounts merged: both original PINs log into the active record',
+    dupLoginNew.status === 200 && dupLoginOld.status === 200 &&
+    dupLoginNew.data.student.id === 'dupB' && dupLoginOld.data.student.id === 'dupB' &&
+    dupLoginNew.data.student.status === 'active' && dupLoginNew.data.student.expiry === dupExpiry);
+  const dupAdmin = await callB(B2, '/api/admin/login', { phone: '01760655353', password: 'adminpass2' });
+  const dupDash = await callB(B2, '/api/admin/dashboard', null, dupAdmin.data.token);
+  check('duplicate merge preserves payments/results/income, one student record',
+    dupDash.data.students.length === 2 && dupDash.data.payments.length === 2 &&
+    dupDash.data.payments.every(p => p.student.id === 'dupB') &&
+    dupDash.data.totals.results === 1 && dupDash.data.totals.incomeTotal === 100);
+  const dupReset = await callB(B2, '/api/admin/students/dupB/reset-pin', { pin: '3333', confirmPin: '3333' }, dupAdmin.data.token);
+  const dupOldPins = await Promise.all(['1111', '2222'].map(pin => callB(B2, '/api/login', { phone: '01812345678', pin })));
+  const dupNewPin = await callB(B2, '/api/login', { phone: '01812345678', pin: '3333' });
+  check('PIN reset after merge replaces all old PINs, expiry preserved',
+    dupReset.status === 200 && dupOldPins.every(r => r.status === 401) &&
+    dupNewPin.status === 200 && dupNewPin.data.student.expiry === dupExpiry);
+  const expLogin = await callB(B2, '/api/login', { phone: '01912345678', pin: '5555' });
+  const expStart = await callB(B2, '/api/exams/start', { subject: 'gk', count: 10 }, expLogin.data.token);
+  check('expired Premium falls back to free with 0 remaining (3 already used)',
+    expLogin.status === 200 && expLogin.data.student.status === 'expired' &&
+    expLogin.data.student.plan === 'free' && expLogin.data.student.freeRemaining === 0 &&
+    expStart.status === 403 && expStart.data.code === 'FREE_LIMIT_REACHED');
+  const expRenew = await callB(B2, '/api/signup', { name: 'মেয়াদ শেষ টেস্ট', phone: '01912345678', pin: '5555',
+    method: 'bKash', sender: '01912345678', trxid: 'RENEWTRX01' });
+  const expDash = await callB(B2, '/api/admin/dashboard', null, dupAdmin.data.token);
+  const expPayment = expDash.data.payments.find(p => p.trxid === 'RENEWTRX01');
+  await callB(B2, '/api/admin/review', { paymentId: expPayment.id, action: 'approve' }, dupAdmin.data.token);
+  const expRelogin = await callB(B2, '/api/login', { phone: '01912345678', pin: '5555' });
+  const expStart2 = await callB(B2, '/api/exams/start', { subject: 'gk', count: 10 }, expRelogin.data.token);
+  check('expired Premium renewal: pending -> accept -> Premium unlimited again',
+    expRenew.status === 200 && expRenew.data.student.status === 'pending' &&
+    expRelogin.data.student.premium === true && expStart2.status === 200);
+  srv2.kill();
+  await wait(400);
+
+  // ---------- recovery with no admin account guides to setup ----------
+  fs.writeFileSync(path.join(root, 'data.json'),
+    JSON.stringify({ admin: null, students: [], payments: [], examSets: [], results: [] }));
+  const env3 = { ...process.env, PORT: 3458, APP_SECRET: 'test-secret', ADMIN_SETUP_KEY: 'setup123' };
+  delete env3.DATABASE_URL;
+  const srv3 = spawn('node', ['server.js'], { cwd: root, env: env3 });
+  await wait(1200);
+  const B3 = 'http://localhost:3458';
+  const recNoAdmin = await callB(B3, '/api/admin/recover',
+    { phone: '01760655353', setupKey: 'setup123', newPassword: 'newadminpass', confirmPassword: 'newadminpass' });
+  check('recovery with no admin account guides to setup',
+    recNoAdmin.status === 400 && recNoAdmin.data.code === 'ADMIN_NOT_SETUP' && recNoAdmin.data.needSetup === true);
+  const loginNoAdmin = await callB(B3, '/api/admin/login', { phone: '01760655353', password: 'whatever123' });
+  check('admin login with no admin account distinct setup error',
+    loginNoAdmin.status === 400 && loginNoAdmin.data.code === 'ADMIN_NOT_SETUP');
+  const setup3 = await callB(B3, '/api/admin/setup', { phone: '+8801760655353', password: 'adminpass3', setupKey: 'setup123' });
+  const login3 = await callB(B3, '/api/admin/login', { phone: '01760655353', password: 'adminpass3' });
+  check('admin setup (normalized number) then login works', setup3.status === 200 && login3.status === 200);
+  srv3.kill();
+  await wait(300);
   try { fs.unlinkSync(path.join(root, 'data.json')); } catch {}
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
   process.exit(fails ? 1 : 0);
