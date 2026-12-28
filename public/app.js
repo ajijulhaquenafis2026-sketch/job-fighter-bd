@@ -26,6 +26,57 @@ function hero() {
   <p class="sub">প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>`;
 }
 
+// ---------- PWA: Add to Home Screen / install ----------
+let deferredInstallPrompt = null;
+let appInstalled = false;
+const isStandalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); // show our own button instead of the mini-infobar
+  deferredInstallPrompt = e;
+});
+window.addEventListener('appinstalled', () => {
+  appInstalled = true;
+  deferredInstallPrompt = null;
+  document.querySelectorAll('.install-wrap').forEach(el => el.remove());
+});
+function installBtnHTML() {
+  if (appInstalled || isStandalone()) return ''; // already on home screen
+  return `<div class="install-wrap">
+    <button class="install-btn" data-install>📱 হোম স্ক্রিনে অ্যাড করো</button>
+    <div class="install-help" hidden>
+      <b>কীভাবে অ্যাড করবে:</b><br>
+      ১) Chrome ব্রাউজারে উপরের ডানদিকের <b>⋮ মেনু</b>তে চাপ দাও<br>
+      ২) <b>“Add to Home screen”</b> / <b>“Install app”</b> (হোম স্ক্রিনে যোগ করো) বেছে নাও<br>
+      ৩) <b>“Add” / “Install”</b> চাপলেই হোম স্ক্রিনে Job Fighter BD আইকন চলে আসবে 🎉<br>
+      <span class="muted">iPhone হলে Safari-তে Share (⬆️) → “Add to Home Screen” চাপো।</span>
+    </div></div>`;
+}
+function bindInstall() {
+  document.querySelectorAll('[data-install]').forEach(btn => {
+    btn.onclick = async () => {
+      if (deferredInstallPrompt) {
+        const promptEvent = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        promptEvent.prompt();
+        const choice = await promptEvent.userChoice.catch(() => null);
+        if (choice && choice.outcome === 'accepted') {
+          appInstalled = true;
+          document.querySelectorAll('.install-wrap').forEach(el => el.remove());
+        }
+      } else {
+        const help = btn.parentElement.querySelector('.install-help');
+        if (help) help.hidden = !help.hidden;
+      }
+    };
+  });
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  });
+}
+
 // ---------- first page / sign-in ----------
 function viewLogin() {
   app.innerHTML = `${hero()}<div class="card">
@@ -34,7 +85,9 @@ function viewLogin() {
     <button id="login">সাইন ইন করুন →</button><div id="m"></div>
     <p class="center muted">নতুন অ্যাকাউন্ট খুলতে চাও?</p>
     <button class="ghost" id="goSignup">মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন</button>
-    <button class="ghost" id="goAdmin">🔐 অ্যাডমিন লগইন</button></div>`;
+    <button class="ghost" id="goAdmin">🔐 অ্যাডমিন লগইন</button>
+    ${installBtnHTML()}</div>`;
+  bindInstall();
   $('#login').onclick = async () => {
     try { const d = await api('/api/login', { body: { phone: $('#phone').value.trim(), pin: $('#pin').value } });
       sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me)); viewHome();
@@ -78,7 +131,7 @@ async function viewHome() {
     ${me.expiry ? `<br><span class="muted">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</span>` : ''}</p>
     <div class="row"><button class="ghost" id="statusBtn">আমার রিকোয়েস্টের অবস্থা</button>
     <button class="ghost" id="profileBtn">প্রোফাইল এডিট</button></div>
-    <button class="ghost" id="logout">সাইন আউট</button></div>
+    <button class="ghost" id="logout">সাইন আউট</button>${installBtnHTML()}</div>
     ${st !== 'active' ? `<div class="card"><p>${st === 'expired' || st === 'rejected' ? 'আবার ১০০ টাকা পাঠিয়ে নতুন TrxID দিয়ে রিকোয়েস্ট করো।' : 'অ্যাডমিন অ্যাকসেপ্ট করলেই পরীক্ষা চালু হবে।'}</p>
       <button id="renew">${st === 'pending' ? 'অবস্থা আবার চেক করো' : 'নবায়ন / নতুন রিকোয়েস্ট'}</button></div>` : `
     <div class="card"><h3>📝 মডেল টেস্ট দাও</h3>
@@ -99,6 +152,7 @@ async function viewHome() {
       ${live.map(e => `<p><b>${esc(e.title)}</b> — ${bn(e.count)} প্রশ্ন <button class="small" data-set="${e.id}">শুরু করো</button></p>`).join('')}</div>` : ''}
     ${results.length ? `<div class="card"><h3>আমার ফলাফল</h3><table>${results.map(r =>
       `<tr><td>${esc(r.title)}</td><td>${bn(r.score)}/${bn(r.total)}</td><td>${new Date(r.created).toLocaleDateString('bn-BD')}</td></tr>`).join('')}</table></div>` : ''}`}`;
+  bindInstall();
   $('#logout').onclick = () => { sToken = ''; me = null; localStorage.clear(); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
   $('#profileBtn').onclick = viewProfile;

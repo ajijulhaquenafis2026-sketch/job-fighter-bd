@@ -37,3 +37,5 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 5px;b
 .count-row{display:flex;gap:10px}
 .count-btn{flex:1;margin:0;background:#fff;color:#0d5c2e;border:2px solid #b9d8bd}
 .count-btn.sel{background:#0d7a3e;color:#fff;border-color:#0d7a3e}
+.install-btn{background:linear-gradient(135deg,#0d7a3e,#1b8a43);box-shadow:0 6px 18px rgba(13,122,62,.35);font-size:18px}
+.install-help{background:#e2f5e4;color:#0d5c2e;padding:12px;border-radius:12px;margin-top:10px;line-height:1.7;text-align:left}

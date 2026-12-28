@@ -16,7 +16,33 @@ let fails = 0;
 const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + name); if (!cond) fails++; };
 (async () => {
   await wait(1200);
-  const home = await fetch(B + '/'); check('homepage serves', home.status === 200 && (await home.text()).includes('Job Fighter'));
+  const home = await fetch(B + '/'); const homeText = await home.text();
+  check('homepage serves', home.status === 200 && homeText.includes('Job Fighter'));
+  check('homepage links manifest + theme-color + apple-touch-icon',
+    homeText.includes('rel="manifest"') && homeText.includes('/manifest.webmanifest') &&
+    homeText.includes('name="theme-color"') && homeText.includes('apple-touch-icon'));
+  const man = await fetch(B + '/manifest.webmanifest');
+  const manJson = await man.json().catch(() => ({}));
+  check('manifest serves PWA fields', man.status === 200 &&
+    (man.headers.get('content-type') || '').includes('manifest') &&
+    manJson.name === 'Job Fighter BD' && manJson.short_name === 'Job Fighter BD' &&
+    manJson.start_url === '/' && manJson.display === 'standalone' &&
+    manJson.icons.some(i => i.sizes === '192x192') && manJson.icons.some(i => i.sizes === '512x512'));
+  const sw = await fetch(B + '/sw.js'); const swText = await sw.text();
+  check('service worker serves, bypasses /api/', sw.status === 200 &&
+    (sw.headers.get('content-type') || '').includes('javascript') &&
+    sw.headers.get('service-worker-allowed') === '/' && swText.includes("startsWith('/api/')"));
+  for (const [p, dim] of [['/icons/icon-192.png', 192], ['/icons/icon-512.png', 512],
+                          ['/icons/icon-maskable-512.png', 512], ['/icons/apple-touch-icon.png', 180]]) {
+    const r = await fetch(B + p); const buf = Buffer.from(await r.arrayBuffer());
+    check(`icon ${p} is ${dim}x${dim} PNG`, r.status === 200 &&
+      (r.headers.get('content-type') || '').includes('image/png') &&
+      buf.slice(1, 4).toString() === 'PNG' && buf.readUInt32BE(16) === dim && buf.readUInt32BE(20) === dim);
+  }
+  const appJs = await (await fetch(B + '/app.js')).text();
+  check('install UI wired (button + beforeinstallprompt + SW register)',
+    appJs.includes('হোম স্ক্রিনে অ্যাড করো') && appJs.includes('beforeinstallprompt') &&
+    appJs.includes("serviceWorker.register('/sw.js'"));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');

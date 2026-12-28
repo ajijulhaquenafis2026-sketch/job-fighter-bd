@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const BANK = require('./questions');
+const ICONS = require('./icons'); // PWA icons as base64 text (snapshot push is text-only)
 
 const PORT = process.env.PORT || 3000;
 const SECRET = process.env.APP_SECRET || 'dev-secret-change-me';
@@ -75,6 +76,32 @@ function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
+
+// ---------- PWA: manifest, service worker, icons (Add to Home Screen) ----------
+// Additive only: no API/auth/data behaviour changes. Icons are decoded from
+// base64 text in icons.js because the GitHub snapshot push cannot carry PNGs.
+const iconBuffers = {
+  'icon-192.png': Buffer.from(ICONS.icon192, 'base64'),
+  'icon-512.png': Buffer.from(ICONS.icon512, 'base64'),
+  'icon-maskable-512.png': Buffer.from(ICONS.maskable512, 'base64'),
+  'apple-touch-icon.png': Buffer.from(ICONS.appleTouch, 'base64'),
+};
+app.get('/icons/:name', (req, res) => {
+  const buf = iconBuffers[req.params.name];
+  if (!buf) return res.status(404).send('not found');
+  res.type('image/png').set('Cache-Control', 'public, max-age=604800').send(buf);
+});
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json').set('Cache-Control', 'public, max-age=3600')
+    .sendFile(path.join(__dirname, 'public', 'manifest.webmanifest'));
+});
+app.get('/sw.js', (req, res) => {
+  res.type('application/javascript')
+    .set('Service-Worker-Allowed', '/')
+    .set('Cache-Control', 'no-cache')
+    .sendFile(path.join(__dirname, 'public', 'sw.js'));
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 const wrap = fn => (req, res) => fn(req, res).catch(e => res.status(500).json({ error: e.message }));
 const needStudent = (req, res) => { const a = auth(req, 'student'); if (!a) { res.status(401).json({ error: 'আবার সাইন ইন করো' }); return null; } const s = state.students.find(x => x.id === a.id); if (!s) { res.status(401).json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি' }); return null; } return s; };
