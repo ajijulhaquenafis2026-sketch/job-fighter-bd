@@ -90,65 +90,32 @@ if ('serviceWorker' in navigator) {
 }
 
 // ---------- first page / sign-in ----------
-function loginScenery() {
-  // Shaheed Minar + Bangladesh flag + trees (inline SVG, no external images)
-  return `<svg class="login-scene" viewBox="0 0 460 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <defs><linearGradient id="lsky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#4db2ff"/><stop offset=".55" stop-color="#bfe7ff"/><stop offset="1" stop-color="#eaffea"/>
-    </linearGradient></defs>
-    <rect width="460" height="300" fill="url(#lsky)"/>
-    <g fill="#ffffff" opacity=".9"><ellipse cx="330" cy="46" rx="42" ry="13"/><ellipse cx="120" cy="34" rx="34" ry="11"/><ellipse cx="430" cy="88" rx="30" ry="10"/></g>
-    <g fill="#1b8a43"><circle cx="18" cy="70" r="34"/><circle cx="52" cy="44" r="26"/><circle cx="446" cy="176" r="36"/><circle cx="420" cy="150" r="26"/></g>
-    <path d="M0 252 Q230 214 460 246 V300 H0 Z" fill="#37b24d"/>
-    <path d="M0 272 Q230 240 460 268 V300 H0 Z" fill="#1b8a43"/>
-    <g><path d="M252 258 L292 74 L304 258Z" fill="#cfd8dc"/><path d="M304 258 L322 30 L340 258Z" fill="#eceff1"/>
-    <path d="M340 258 L356 74 L398 258Z" fill="#cfd8dc"/><circle cx="322" cy="104" r="15" fill="#f42a41"/>
-    <rect x="240" y="252" width="170" height="10" fill="#8d6e63"/></g>
-    <g><rect x="404" y="22" width="5" height="238" fill="#37474f"/>
-    <path d="M409 24 q30 -10 51 0 v42 q-21 -10 -51 0Z" fill="#006a4e"/><circle cx="436" cy="44" r="13" fill="#f42a41"/></g>
-  </svg>`;
-}
-function loginSilhouettes() {
-  const person = (x, s, arm) => `<g transform="translate(${x},0) scale(${s})"><circle cx="0" cy="34" r="9"/>
-    <path d="M-11 78 V50 q11 -9 22 0 V78Z"/>${arm}</g>`;
-  return `<svg class="login-silhouettes" viewBox="0 0 460 84" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#052e15">
-    ${person(24,1,'<path d="M8 48 L24 26 l6 5 L16 52Z"/><rect x="20" y="16" width="16" height="6" transform="rotate(-18 28 19)"/>')}
-    ${person(74,.92,'<path d="M-8 48 L-24 28 l6-5 L-2 44Z"/>')}
-    ${person(122,1.05,'<path d="M8 46 L26 30 l5 6 L14 52Z"/><rect x="22" y="20" width="15" height="6" transform="rotate(14 29 23)"/>')}
-    ${person(172,.9,'<path d="M8 48 L22 24 l7 4 L15 52Z"/>')}
-    ${person(220,1.08,'<path d="M-8 46 L-26 30 l5-6 L-2 42Z"/><rect x="-38" y="16" width="16" height="6" transform="rotate(-14 -30 19)"/>')}
-    ${person(270,.94,'<path d="M8 48 L24 28 l6 5 L15 52Z"/>')}
-    ${person(318,1.04,'<path d="M-8 48 L-22 24 l7-4 L-1 44Z"/>')}
-    ${person(366,.92,'<path d="M8 46 L26 32 l4 7 L14 52Z"/><rect x="22" y="22" width="15" height="6" transform="rotate(16 29 25)"/>')}
-    ${person(414,1,'<path d="M-8 48 L-24 28 l6-5 L-2 44Z"/>')}
-    <rect x="0" y="76" width="460" height="8"/></g></svg>`;
-}
 function viewLogin() { document.body.classList.remove('admin-mode');
-  app.innerHTML = `<div class="login-page">
-    <div class="login-top">${loginScenery()}
-      <img class="login-logo" src="${LOGO}" alt="Job Fighter BD logo">
-      <h1 class="login-title">Job Fighter <span>BD</span></h1>
-      <div class="login-ribbon">— সরকারি চাকরির প্রস্তুতি —</div>
-      <p class="login-sub">🏆 প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>
-    </div>
-    <div class="login-card">
-      <div class="login-pill">🔒 মোবাইল নম্বর</div>
-      <div class="login-field"><span class="login-icon">📱</span>
-        <input id="phone" inputmode="numeric" placeholder="01XXXXXXXXX" aria-label="মোবাইল নম্বর"></div>
-      <div class="login-field-label"><span class="login-icon">🔑</span><label for="pin">PIN</label></div>
-      <div class="login-field"><span class="login-icon">🗝️</span>
-        <input id="pin" type="password" inputmode="numeric" placeholder="আপনার PIN"></div>
-      <button class="login-btn" id="login">➡️ সাইন ইন করুন →</button><div id="m"></div>
-      <div class="login-or"><span></span><em>অথবা</em><span></span></div>
-      <button class="login-outline" id="goSignup">🪙 মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন</button>
-      <button class="login-outline" id="goAdmin">🎁 অ্যাডমিন লগইন</button>
-      <a class="login-wa" href="${WA_LINK}" target="_blank" rel="noopener">
-        <span class="login-wa-icon">${WA_SVG}</span>
-        <span><b>হোয়াটসঅ্যাপ সাপোর্ট</b><br>${WA_NUMBER}</span><span class="login-wa-arrow">›</span></a>
+  // Clean official-website style (Ajijul: "official website gulo jemon take")
+  app.innerHTML = `<div class="official-login">
+    <header class="off-header">
+      <img class="off-logo" src="${LOGO}" alt="Job Fighter BD logo">
+      <div class="off-head-text"><h1>Job Fighter <span>BD</span></h1>
+      <p>সরকারি চাকরির প্রস্তুতি</p></div>
+      <span class="off-flag" aria-hidden="true">🇧🇩</span>
+    </header>
+    <div class="off-card">
+      <h2>শিক্ষার্থী লগইন</h2>
+      <p class="off-sub">প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>
+      <label for="phone">মোবাইল নম্বর</label>
+      <input id="phone" inputmode="numeric" placeholder="01XXXXXXXXX">
+      <label for="pin">PIN</label>
+      <input id="pin" type="password" inputmode="numeric" placeholder="আপনার PIN">
+      <button class="off-btn" id="login">সাইন ইন করুন</button><div id="m"></div>
+      <div class="off-links">
+        <button class="off-outline" id="goSignup">নতুন অ্যাকাউন্ট — মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন</button>
+        <button class="off-outline" id="goAdmin">অ্যাডমিন লগইন</button>
+      </div>
+      <a class="off-wa" href="${WA_LINK}" target="_blank" rel="noopener">${WA_SVG}<span>হোয়াটসঅ্যাপ সাপোর্ট: <b>${WA_NUMBER}</b></span></a>
       ${installBtnHTML()}
     </div>
-    <div class="login-footer">${loginSilhouettes()}
-      <div class="login-slogan">তোমার স্বপ্ন আমাদের সমর্থন</div></div>
+    <footer class="off-footer">তোমার স্বপ্ন আমাদের সমর্থন<br>
+      <span>© 2026 Job Fighter BD</span></footer>
   </div>`;
   bindInstall();
   $('#login').onclick = async () => {
