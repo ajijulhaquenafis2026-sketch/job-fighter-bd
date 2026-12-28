@@ -138,6 +138,7 @@ async function viewHome() {
   const statusText = { active: 'সক্রিয় ✅', pending: 'পেন্ডিং ⏳ অ্যাডমিনের অনুমোদনের অপেক্ষায়', rejected: 'বাতিল ❌', expired: 'মেয়াদ শেষ ❌' }[st];
   let live = [], results = [], banks = {};
   if (st === 'active') { try { const d = await api('/api/exams'); live = d.live; results = d.results; banks = d.banks || {}; } catch {} }
+  let board = null; try { board = await api('/api/leaderboard'); } catch {}
   app.innerHTML = `${header()}<div class="card">
     <p>অবস্থা: <span class="badge ${st}">${statusText}</span>
     ${me.expiry ? `<br><span class="muted">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</span>` : ''}</p>
@@ -164,6 +165,7 @@ async function viewHome() {
       ${live.map(e => `<p><b>${esc(e.title)}</b> — ${bn(e.count)} প্রশ্ন <button class="small" data-set="${e.id}">শুরু করো</button></p>`).join('')}</div>` : ''}
     ${results.length ? `<div class="card"><h3>আমার ফলাফল</h3><table>${results.map(r =>
       `<tr><td>${esc(r.title)}</td><td>${bn(r.score)}/${bn(r.total)}</td><td>${new Date(r.created).toLocaleDateString('bn-BD')}</td></tr>`).join('')}</table></div>` : ''}`}`;
+  if (board) app.innerHTML += leaderboardHTML(board);
   bindInstall();
   $('#logout').onclick = () => { sToken = ''; me = null; localStorage.clear(); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
@@ -218,6 +220,24 @@ function viewProfile() {
   $('#save').onclick = async () => { const d = await api('/api/profile', { body: { name: $('#name').value, photo } });
     me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); msg('#m', 'সেভ হয়েছে ✅', true); };
   $('#back').onclick = viewHome;
+}
+
+
+function leaderboardHTML(board, adminView) {
+  const rows = adminView ? (board.rows || []).slice(0, 10) : (board.top || []);
+  const range = `${new Date(board.weekStart).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', timeZone: 'Asia/Dhaka' })} – ${new Date(board.weekEnd).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka' })}`;
+  const medal = r => r === 1 ? '🥇' : r === 2 ? '🥈' : r === 3 ? '🥉' : bn(r);
+  const row = r => `<tr class="${!adminView && board.me && r.rank === board.me.rank ? 'lb-me' : ''}">
+    <td class="lb-rank">${medal(r.rank)}</td>
+    <td>${r.photo ? `<img class="lb-photo" src="${r.photo}" alt="">` : '<span class="lb-photo lb-initial">👤</span>'} <b>${esc(r.name)}</b>${!adminView && board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</td>
+    <td><b>${bn(r.points)}</b> পয়েন্ট</td><td>${bn(r.exams)}টি পরীক্ষা</td><td>গড় ${bn(r.avg)}%</td></tr>`;
+  const ownOutside = !adminView && board.me && !rows.some(r => r.rank === board.me.rank);
+  return `<div class="card lb-card"><h3>🏆 সাপ্তাহিক লিডারবোর্ড</h3>
+    <p class="muted">এই সপ্তাহ (${range}) • পয়েন্ট = সঠিক উত্তরের মোট নম্বর</p>
+    ${rows.length ? `<div class="adm-table-wrap"><table class="lb-table"><tr><th>র‍্যাংক</th><th>শিক্ষার্থী</th><th>পয়েন্ট</th><th>পরীক্ষা</th><th>গড়</th></tr>
+      ${rows.map(row).join('')}${ownOutside ? row(board.me) : ''}</table></div>`
+      : '<p>এই সপ্তাহে এখনো কেউ পরীক্ষা দেয়নি। প্রথম পরীক্ষা দিয়ে লিডারবোর্ডে ওঠো! 🎯</p>'}
+    ${!adminView && board.me ? `<p class="ok">তোমার র‍্যাংক: <b>${bn(board.me.rank)}</b> • পয়েন্ট: <b>${bn(board.me.points)}</b></p>` : ''}</div>`;
 }
 
 // ---------- exam (5 per page, single submit) ----------
@@ -281,7 +301,7 @@ let adminTab = 'dashboard', adminData = null, editingSet = null;
 const ADMIN_MENU = [
   ['dashboard', '🏠', 'ড্যাশবোর্ড'], ['payments', '💰', 'পেমেন্ট রিকোয়েস্ট'],
   ['students', '👥', 'শিক্ষার্থী ম্যানেজমেন্ট'], ['exams', '📝', 'পরীক্ষা ও প্রশ্ন'],
-  ['notices', '📣', 'নোটিশ'], ['report', '📊', 'রিপোর্ট'],
+  ['notices', '📣', 'নোটিশ'], ['leaderboard', '🏆', 'লিডারবোর্ড'], ['report', '📊', 'রিপোর্ট'],
   ['settings', '⚙️', 'সেটিংস'], ['help', '🎧', 'সাহায্য'],
 ];
 function adminScenery() {
@@ -404,6 +424,8 @@ async function viewAdmin() {
       <ul class="adm-notices">${notices.map(n =>
         `<li><span class="adm-dot"></span><span>${esc(n.text)}</span><time>${n.date.toLocaleDateString('bn-BD')}</time></li>`).join('')}</ul>
       <p class="muted">নোটিশগুলো অ্যাপের আসল অবস্থা থেকে তৈরি হয় — পেন্ডিং রিকোয়েস্ট, লাইভ পরীক্ষা ও অনুমোদিত পেমেন্ট অনুযায়ী বদলায়।</p></section>`;
+  } else if (adminTab === 'leaderboard') {
+    body = leaderboardHTML(adminData.leaderboard || { rows: [], weekStart: new Date(), weekEnd: new Date() }, true);
   } else if (adminTab === 'report') {
     const approved = adminData.payments.filter(p => p.status === 'approved').length;
     const rejected = adminData.payments.filter(p => p.status === 'rejected').length;

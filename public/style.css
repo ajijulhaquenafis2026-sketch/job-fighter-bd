@@ -55,7 +55,7 @@ body.admin-mode .scene{display:none}
 .adm-logo{width:88px;height:88px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:2;background:#fff}
 .adm-title{z-index:2}.adm-title h1{color:#fff;text-align:left;margin:0;font-size:42px;line-height:1.05;text-shadow:0 2px 8px rgba(0,0,0,.4)}
 .adm-title h1 span{color:#ffd21f}.adm-title p{margin:2px 0 0;font-size:20px;font-weight:700;color:#eaffef}
-.adm-scene{position:absolute;right:150px;bottom:0;height:118px;width:460px;max-width:46%;opacity:.95}
+.adm-scene{position:absolute;right:215px;bottom:0;height:118px;width:460px;max-width:46%;opacity:.95}
 .adm-admin-chip{margin-left:auto;z-index:2;display:flex;align-items:center;gap:10px}
 .adm-bell{width:auto;margin:0;background:transparent;font-size:24px;padding:6px;position:relative}
 .adm-bell-badge{position:absolute;top:-2px;right:-4px;background:#d62828;color:#fff;font-size:12px;font-weight:800;border-radius:99px;padding:1px 7px}
@@ -133,3 +133,7 @@ body.admin-mode .scene{display:none}
   .wa-btn{justify-content:center}
 }
 @media(max-width:460px){.adm-stats{grid-template-columns:1fr}.adm-pagehead{flex-direction:column;align-items:flex-start}}
+.lb-card h3{color:#0d5c2e;margin-top:0}.lb-table td{padding:9px 6px}.lb-rank{font-size:19px;font-weight:800;text-align:center}
+.lb-photo{width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:middle}
+.lb-initial{display:inline-flex;align-items:center;justify-content:center;background:#e2f5e4}
+.lb-me{background:#fff7d6;font-weight:700}

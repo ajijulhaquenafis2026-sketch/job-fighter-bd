@@ -31,15 +31,19 @@ async function initDb() {
     console.log('Database: local data.json (set DATABASE_URL for production)');
   }
 }
-let saveTimer = null;
-function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    try {
-      if (pool) await pool.query('INSERT INTO jf_state(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=$1', [JSON.stringify(state)]);
-      else fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2));
-    } catch (e) { console.error('save error', e.message); }
-  }, 50);
+// Persistence: save() writes immediately and MUST be awaited before responding.
+// (The old debounced/unawaited save could be lost when a serverless function
+// froze after the response, e.g. an admin approval reverting to pending.)
+async function save() {
+  if (pool) await pool.query('INSERT INTO jf_state(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=$1', [JSON.stringify(state)]);
+  else fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2));
+}
+// Reload latest state from Neon before each API request so a warm serverless
+// instance never serves/overwrites stale state (approval seen everywhere).
+async function reloadState() {
+  if (!pool) return;
+  const r = await pool.query('SELECT data FROM jf_state WHERE id=1');
+  if (r.rows[0]) state = Object.assign({ admin: null, students: [], payments: [], examSets: [], results: [] }, r.rows[0].data);
 }
 
 // ---------- helpers ----------
@@ -76,6 +80,7 @@ function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
+app.use('/api', async (req, res, next) => { try { await reloadState(); } catch (e) { console.error('reload error', e.message); } next(); });
 
 // ---------- PWA: manifest, service worker, icons (Add to Home Screen) ----------
 // Additive only: no API/auth/data behaviour changes. Icons are decoded from
@@ -123,9 +128,9 @@ app.post('/api/signup', wrap(async (req, res) => {
   let s = state.students.find(x => x.phone === phone);
   if (s && !verify(pin, s.pinHash)) return res.status(400).json({ error: 'এই নম্বরে অ্যাকাউন্ট আছে; সঠিক PIN দাও বা সাইন ইন করো' });
   if (!s) { s = { id: id(), name, phone, pinHash: hash(pin), photo: '', status: 'pending', expiry: null, created: new Date().toISOString() }; state.students.push(s); }
-  s.name = name; s.status = 'pending';
+  s.name = name; if (studentStatus(s) !== 'active') s.status = 'pending'; // never demote an active (paid) student
   state.payments.push({ id: id(), studentId: s.id, method, sender, trxid: String(trxid).trim(), amount: PRICE, status: 'pending', created: new Date().toISOString() });
-  save();
+  await await save();
   res.json({ ok: true, token: token({ role: 'student', id: s.id }), student: pubStudent(s), message: 'রিকোয়েস্ট পেন্ডিং আছে। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই পরীক্ষা দিতে পারবে।' });
 }));
 app.post('/api/login', wrap(async (req, res) => {
@@ -135,11 +140,11 @@ app.post('/api/login', wrap(async (req, res) => {
   res.json({ ok: true, token: token({ role: 'student', id: s.id }), student: pubStudent(s) });
 }));
 app.get('/api/me', (req, res) => { const s = needStudent(req, res); if (s) res.json({ student: pubStudent(s) }); });
-app.post('/api/profile', (req, res) => {
+app.post('/api/profile', async (req, res) => {
   const s = needStudent(req, res); if (!s) return;
   if (req.body.name) s.name = String(req.body.name).slice(0, 60);
   if (req.body.photo !== undefined) s.photo = String(req.body.photo).slice(0, 900000);
-  save(); res.json({ student: pubStudent(s) });
+  await save(); res.json({ student: pubStudent(s) });
 });
 app.get('/api/my-status', (req, res) => {
   const s = needStudent(req, res); if (!s) return;
@@ -164,7 +169,7 @@ app.get('/api/exams', (req, res) => {
   banks.mixed = banks.bangla + banks.english + banks.gk + banks.math;
   res.json({ live, results: mine, banks });
 });
-app.post('/api/exams/start', (req, res) => {
+app.post('/api/exams/start', async (req, res) => {
   const s = requireActive(req, res); if (!s) return;
   const { subject = 'mixed', count = 10, setId } = req.body || {};
   let questions, title;
@@ -193,10 +198,10 @@ app.post('/api/exams/start', (req, res) => {
   const examId = id();
   state._staging = state._staging || {};
   state._staging[examId] = { studentId: s.id, title, subject: subj, questions, created: Date.now() };
-  save();
+  await await save();
   res.json({ title, subject: subj, examId, questions: questions.map(q => ({ q: q.q, o: q.o })) });
 });
-app.post('/api/exams/submit', (req, res) => {
+app.post('/api/exams/submit', async (req, res) => {
   const s = requireActive(req, res); if (!s) return;
   const { examId, setId, answers = [], negative = 0 } = req.body || {};
   let questions, title, subject;
@@ -214,18 +219,55 @@ app.post('/api/exams/submit', (req, res) => {
   });
   const score = Math.round((correct - wrong * Number(negative || 0)) * 100) / 100;
   const result = { id: id(), studentId: s.id, title, subject, score, total: questions.length, correct, wrong, created: new Date().toISOString() };
-  state.results.push(result); save();
+  state.results.push(result); await save();
   res.json({ result, analysis });
 });
 
+
+// ---------- weekly leaderboard (Asia/Dhaka week, Mon-Sun) ----------
+function dhakaWeek(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(now);
+  const get = t => parts.find(x => x.type === t).value;
+  const dow = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[get('weekday')];
+  // Dhaka midnight = UTC-6h (no DST in Bangladesh)
+  const start = new Date(Date.UTC(+get('year'), +get('month') - 1, +get('day') - dow) - 6 * 3600e3);
+  return { start, end: new Date(start.getTime() + 7 * 864e5) };
+}
+function weeklyLeaderboard() {
+  const { start, end } = dhakaWeek();
+  const by = new Map();
+  for (const r of state.results) {
+    const d = new Date(r.created);
+    if (d < start || d >= end) continue;
+    const e = by.get(r.studentId) || { studentId: r.studentId, points: 0, exams: 0, correct: 0, total: 0 };
+    e.points += (typeof r.correct === 'number' ? r.correct : (r.score || 0));
+    e.correct += (r.correct || 0); e.total += (r.total || 0); e.exams++;
+    by.set(r.studentId, e);
+  }
+  const rows = [...by.values()].map(e => {
+    const st = state.students.find(x => x.id === e.studentId);
+    return { studentId: e.studentId, name: st ? st.name : 'শিক্ষার্থী', photo: st ? (st.photo || '') : '',
+      points: e.points, exams: e.exams, avg: e.total ? Math.round(e.correct / e.total * 100) : 0 };
+  }).sort((a, b) => b.points - a.points || b.avg - a.avg || b.exams - a.exams)
+    .map((r, i) => ({ rank: i + 1, ...r }));
+  return { weekStart: start.toISOString(), weekEnd: new Date(end.getTime() - 1).toISOString(), rows };
+}
+app.get('/api/leaderboard', (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
+  const lb = weeklyLeaderboard();
+  res.json({ weekStart: lb.weekStart, weekEnd: lb.weekEnd,
+    top: lb.rows.slice(0, 10).map(({ studentId, ...r }) => r),
+    me: (() => { const m = lb.rows.find(r => r.studentId === s.id); return m ? (({ studentId, ...r }) => r)(m) : null; })() });
+});
+
 // ---------- admin ----------
-app.post('/api/admin/setup', (req, res) => {
+app.post('/api/admin/setup', async (req, res) => {
   if (state.admin) return res.status(400).json({ error: 'অ্যাডমিন অ্যাকাউন্ট আগেই খোলা আছে; লগইন করো' });
   const setupKey = process.env.ADMIN_SETUP_KEY;
   if (setupKey && req.body.setupKey !== setupKey) return res.status(403).json({ error: 'সেটআপ কী ভুল' });
   const { phone, password } = req.body || {};
   if (!phoneOk(phone) || String(password || '').length < 6) return res.status(400).json({ error: 'সঠিক নম্বর ও কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দাও' });
-  state.admin = { phone, passHash: hash(password) }; save();
+  state.admin = { phone, passHash: hash(password) }; await save();
   res.json({ ok: true, token: token({ role: 'admin' }) });
 });
 app.post('/api/admin/login', (req, res) => {
@@ -234,11 +276,11 @@ app.post('/api/admin/login', (req, res) => {
   if (state.admin.phone !== phone || !verify(password, state.admin.passHash)) return res.status(401).json({ error: 'নম্বর বা পাসওয়ার্ড ভুল' });
   res.json({ ok: true, token: token({ role: 'admin' }) });
 });
-app.post('/api/admin/change-password', (req, res) => {
+app.post('/api/admin/change-password', async (req, res) => {
   if (!needAdmin(req, res)) return;
   if (!verify(req.body.oldPassword, state.admin.passHash)) return res.status(401).json({ error: 'পুরনো পাসওয়ার্ড ভুল' });
   if (String(req.body.newPassword || '').length < 6) return res.status(400).json({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে' });
-  state.admin.passHash = hash(req.body.newPassword); save(); res.json({ ok: true });
+  state.admin.passHash = hash(req.body.newPassword); await save(); res.json({ ok: true });
 });
 app.get('/api/admin/dashboard', (req, res) => {
   if (!needAdmin(req, res)) return;
@@ -257,22 +299,23 @@ app.get('/api/admin/dashboard', (req, res) => {
       results: state.results.length,
     },
     admin: { phone: state.admin ? state.admin.phone : null },
-    students, payments,
+    students, payments, leaderboard: weeklyLeaderboard(),
     examSets: state.examSets.map(e => ({ ...e, count: e.questions.length })),
   });
 });
-app.post('/api/admin/review', (req, res) => {
+app.post('/api/admin/review', async (req, res) => {
   if (!needAdmin(req, res)) return;
   const p = state.payments.find(x => x.id === req.body.paymentId);
   if (!p) return res.status(404).json({ error: 'রিকোয়েস্ট পাওয়া যায়নি' });
   const s = state.students.find(x => x.id === p.studentId);
   if (req.body.action === 'approve') {
+    if (p.status === 'approved') return res.json({ ok: true, alreadyApproved: true }); // one accept = full 30 days, no re-accept needed
     p.status = 'approved'; p.reviewedAt = new Date().toISOString();
     if (s) { s.status = 'active'; const base = s.expiry && new Date(s.expiry) > new Date() ? new Date(s.expiry) : new Date(); s.expiry = new Date(base.getTime() + DAYS * 864e5).toISOString(); }
   } else { p.status = 'rejected'; p.reviewedAt = new Date().toISOString(); if (s && studentStatus(s) !== 'active') s.status = 'rejected'; }
-  save(); res.json({ ok: true });
+  await save(); res.json({ ok: true });
 });
-app.post('/api/admin/exam-sets', (req, res) => {
+app.post('/api/admin/exam-sets', async (req, res) => {
   if (!needAdmin(req, res)) return;
   const b = req.body || {};
   const questions = (b.questions || []).filter(q => q.q && Array.isArray(q.o) && q.o.length === 4 && q.a >= 0 && q.a <= 3);
@@ -280,11 +323,11 @@ app.post('/api/admin/exam-sets', (req, res) => {
   let set = b.id ? state.examSets.find(e => e.id === b.id) : null;
   const data = { title: b.title, subject: b.subject || 'mixed', durationMin: Number(b.durationMin) || questions.length, negative: Number(b.negative) || 0, status: b.status === 'live' ? 'live' : 'draft', startAt: b.startAt || null, endAt: b.endAt || null, questions };
   if (set) Object.assign(set, data); else { set = { id: id(), created: new Date().toISOString(), ...data }; state.examSets.push(set); }
-  save(); res.json({ ok: true, set: { ...set, count: set.questions.length } });
+  await save(); res.json({ ok: true, set: { ...set, count: set.questions.length } });
 });
-app.delete('/api/admin/exam-sets/:id', (req, res) => {
+app.delete('/api/admin/exam-sets/:id', async (req, res) => {
   if (!needAdmin(req, res)) return;
-  state.examSets = state.examSets.filter(e => e.id !== req.params.id); save(); res.json({ ok: true });
+  state.examSets = state.examSets.filter(e => e.id !== req.params.id); await save(); res.json({ ok: true });
 });
 
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));

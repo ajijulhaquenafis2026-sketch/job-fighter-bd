@@ -89,6 +89,34 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('exam start 10 questions, no answers leaked', start.data.questions.length === 10 && start.data.questions.every(q => q.a === undefined));
   const submit = await call('/api/exams/submit', { examId: start.data.examId, answers: new Array(10).fill(0), negative: 0.25 }, su.data.token);
   check('submit gives result+analysis', submit.data.analysis.length === 10 && typeof submit.data.result.score === 'number');
+  // Regression: one accept = active full 30 days across new logins, no re-accept.
+  const relogin = await call('/api/login', { phone: '01812345678', pin: '1234' });
+  check('re-login (new session) still active after one approve',
+    relogin.status === 200 && relogin.data.student.status === 'active' && !!relogin.data.student.expiry);
+  const examAgain = await call('/api/exams/start', { subject: 'gk', count: 10 }, relogin.data.token);
+  check('exam allowed after re-login without re-accept', examAgain.status === 200 && examAgain.data.questions.length === 10);
+  const expiryBefore = relogin.data.student.expiry;
+  const reapprove = await call('/api/admin/review', { paymentId: dash.data.payments[0].id, action: 'approve' }, setup.data.token);
+  const meAfterReapprove = await call('/api/me', null, relogin.data.token);
+  check('double-approve is idempotent (expiry unchanged)',
+    reapprove.data.alreadyApproved === true && meAfterReapprove.data.student.expiry === expiryBefore &&
+    meAfterReapprove.data.student.status === 'active');
+  const resignup = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'Nagad', sender: '01812345678', trxid: 'TESTTRX002' });
+  check('new payment request does not demote active student to pending',
+    resignup.status === 200 && resignup.data.student.status === 'active');
+  // Weekly leaderboard from real results just submitted above.
+  const correctCount = submit.data.analysis.filter(a => a.ok).length;
+  const board = await call('/api/leaderboard', null, relogin.data.token);
+  check('weekly leaderboard: own rank/points/exams/avg from real results',
+    board.status === 200 && !!board.data.weekStart && !!board.data.weekEnd &&
+    board.data.top.length >= 1 && board.data.me && board.data.me.rank === 1 &&
+    board.data.me.points === correctCount && board.data.me.exams === 1 &&
+    board.data.me.avg === Math.round(correctCount / 10 * 100) &&
+    !JSON.stringify(board.data).includes('01812345678'));
+  const dashLb = await call('/api/admin/dashboard', null, setup.data.token);
+  check('admin dashboard includes weekly leaderboard',
+    dashLb.data.leaderboard && dashLb.data.leaderboard.rows.length >= 1 &&
+    dashLb.data.leaderboard.rows[0].points === correctCount);
   const BANK = require('../questions');
   check('each subject bank has 50+ unique questions', ['bangla', 'english', 'gk', 'math'].every(k =>
     BANK[k].length >= 50 && new Set(BANK[k].map(q => q.q)).size === BANK[k].length &&
