@@ -45,6 +45,20 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('install UI wired (button + beforeinstallprompt + SW register)',
     appJs.includes('হোম স্ক্রিনে অ্যাড করো') && appJs.includes('beforeinstallprompt') &&
     appJs.includes("serviceWorker.register('/sw.js'") && appJs.includes('Opera Mini'));
+  const styleCss = await (await fetch(B + '/style.css')).text();
+  check('admin dashboard redesign markup + styles (sidebar/stat/chart/support/footer)',
+    ['ড্যাশবোর্ড','পেমেন্ট রিকোয়েস্ট','শিক্ষার্থী ম্যানেজমেন্ট','পরীক্ষা ও প্রশ্ন','নোটিশ','রিপোর্ট','সেটিংস','সাহায্য','লগআউট',
+     'মোট শিক্ষার্থী','পেন্ডিং আবেদন','সক্রিয় শিক্ষার্থী','মেয়াদ শেষ','বিস্তারিত দেখুন','আয়ের সারসংক্ষেপ','এই মাসের আয়','মোট আয়',
+     'সাম্প্রতিক নোটিশ','দ্রুত কার্যক্রম','সহায়তা কেন্দ্র','তোমার স্বপ্ন','আমাদের সমর্থন','সরকারি চাকরির প্রস্তুতি','© 2026 Job Fighter BD']
+      .every(x => appJs.includes(x)) &&
+    ['.adm-sidebar','.adm-stat.blue','.adm-stat.green','.adm-stat.orange','.adm-stat.purple','.adm-chart','@media(max-width:720px)']
+      .every(x => styleCss.includes(x)));
+  check('no sample numbers from reference image hardcoded',
+    !['2,480','2,320','২৪৮০','২৩২০'].some(x => appJs.includes(x)));
+  check('WhatsApp support (logo svg + number + wa.me) for admin and students',
+    appJs.includes('01867456666') && appJs.includes('https://wa.me/8801867456666') &&
+    appJs.includes('যেকোনো সহযোগিতার জন্য') && appJs.includes('waSupportHTML') &&
+    (appJs.match(/waSupportHTML\(/g) || []).length >= 6 && styleCss.includes('.wa-btn'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -64,6 +78,11 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('student cannot see dashboard', noAdmin.status === 401);
   const approve = await call('/api/admin/review', { paymentId: dash.data.payments[0].id, action: 'approve' }, setup.data.token);
   check('approve ok', approve.status === 200);
+  const dash2 = await call('/api/admin/dashboard', null, setup.data.token);
+  check('dashboard real income after approve (100 month/total, results+admin fields)',
+    dash2.data.totals.incomeMonth === 100 && dash2.data.totals.incomeTotal === 100 &&
+    dash2.data.totals.active === 1 && typeof dash2.data.totals.results === 'number' &&
+    dash2.data.admin.phone === '01760655353');
   const me = await call('/api/me', null, su.data.token);
   check('student active + expiry ~30d', me.data.student.status === 'active' && !!me.data.student.expiry);
   const start = await call('/api/exams/start', { subject: 'mixed', count: 10 }, su.data.token);

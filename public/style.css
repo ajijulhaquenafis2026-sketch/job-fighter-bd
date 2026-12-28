@@ -39,3 +39,97 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 5px;b
 .count-btn.sel{background:#0d7a3e;color:#fff;border-color:#0d7a3e}
 .install-btn{background:linear-gradient(135deg,#0d7a3e,#1b8a43);box-shadow:0 6px 18px rgba(13,122,62,.35);font-size:18px}
 .install-help{background:#e2f5e4;color:#0d5c2e;padding:12px;border-radius:12px;margin-top:10px;line-height:1.7;text-align:left}
+
+/* ---------- WhatsApp support (admin + student) ---------- */
+.wa-support{display:flex;align-items:center;gap:12px;justify-content:space-between;background:#e7f8ee;border:2px solid #25d366;border-radius:16px;padding:12px 14px;margin-top:14px;text-align:left}
+.wa-support-text{color:#0d5c2e;line-height:1.5}
+.wa-btn{display:inline-flex;align-items:center;gap:9px;background:#25d366;color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:10px 16px;box-shadow:0 6px 16px rgba(37,211,102,.4);line-height:1.25;white-space:nowrap}
+.wa-btn:hover{background:#1eb856}
+.wa-support.compact{padding:10px 12px}.wa-support.compact .wa-btn{padding:8px 12px;font-size:14px}
+
+/* ---------- Admin panel redesign (dashboard) ---------- */
+body.admin-mode main#app{max-width:1240px;padding:0}
+body.admin-mode .scene{display:none}
+.adm{background:#eef6ec;border-radius:0;overflow:hidden;box-shadow:0 12px 40px rgba(13,59,22,.25)}
+.adm-header{position:relative;display:flex;align-items:center;gap:16px;background:linear-gradient(100deg,#052e15,#0d5c2e 55%,#128a43);color:#fff;padding:14px 22px;min-height:118px;overflow:hidden}
+.adm-logo{width:88px;height:88px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:2;background:#fff}
+.adm-title{z-index:2}.adm-title h1{color:#fff;text-align:left;margin:0;font-size:42px;line-height:1.05;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+.adm-title h1 span{color:#ffd21f}.adm-title p{margin:2px 0 0;font-size:20px;font-weight:700;color:#eaffef}
+.adm-scene{position:absolute;right:150px;bottom:0;height:118px;width:460px;max-width:46%;opacity:.95}
+.adm-admin-chip{margin-left:auto;z-index:2;display:flex;align-items:center;gap:10px}
+.adm-bell{width:auto;margin:0;background:transparent;font-size:24px;padding:6px;position:relative}
+.adm-bell-badge{position:absolute;top:-2px;right:-4px;background:#d62828;color:#fff;font-size:12px;font-weight:800;border-radius:99px;padding:1px 7px}
+.adm-avatar{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#ffd21f,#ff9f1c);color:#0d3b16;font-weight:800;border:2px solid #fff}
+.adm-avatar.big{width:78px;height:78px;font-size:26px}
+.adm-admin-name{display:flex;flex-direction:column;line-height:1.2}.adm-admin-name small{color:#cdeed4}
+.adm-layout{display:flex;align-items:stretch}
+.adm-sidebar{width:232px;flex:0 0 232px;background:linear-gradient(180deg,#073d1c,#052e15);color:#fff;padding:22px 0 18px;display:flex;flex-direction:column}
+.adm-profile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 14px 18px;text-align:center}
+.adm-profile b{font-size:20px}
+.adm-role{background:#0d7a3e;border-radius:99px;padding:3px 14px;font-size:14px;font-weight:700}
+.adm-menu{display:flex;flex-direction:column;gap:2px}
+.adm-menu button{width:100%;margin:0;background:transparent;color:#eaffef;text-align:left;border-radius:0;padding:13px 20px;font-size:17px;display:flex;align-items:center;gap:12px}
+.adm-menu button:hover{background:rgba(255,255,255,.12)}
+.adm-menu button.sel{background:linear-gradient(90deg,#17a34c,#0d7a3e);color:#fff;box-shadow:inset 4px 0 0 #ffd21f}
+.adm-menu button em{margin-left:auto;background:#d62828;color:#fff;font-style:normal;font-size:13px;border-radius:99px;padding:1px 9px}
+.adm-menu .adm-logout{margin:16px 18px 0;width:auto;border:2px solid #d62828;border-radius:12px;color:#ffb3b3;justify-content:center}
+.adm-slogan{margin:auto 0 0;padding:26px 18px 4px;text-align:center;font-family:'Baloo Da 2',sans-serif;font-size:23px;line-height:1.35;color:#ffd21f;text-shadow:0 2px 6px rgba(0,0,0,.5)}
+.adm-main{flex:1;min-width:0;max-width:none;margin:0;padding:18px}
+.adm-pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border-radius:14px;padding:12px 18px;box-shadow:0 4px 14px rgba(13,59,22,.12);margin-bottom:16px}
+.adm-pagehead h2{margin:0;color:#0d3b16;font-size:24px}.adm-pagehead span{font-weight:700;color:#345}
+.adm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.adm-stat{display:flex;gap:14px;align-items:center;border-radius:18px;padding:18px;border:2px solid;background:#fff;box-shadow:0 6px 18px rgba(13,59,22,.10)}
+.adm-stat-icon{width:64px;height:64px;flex:0 0 64px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:32px;color:#fff}
+.adm-stat-main{display:flex;flex-direction:column;align-items:flex-start;gap:1px}
+.adm-stat-main span{font-weight:700;color:#234}.adm-stat-main b{font-size:34px;line-height:1.1;color:#10251a}
+.adm-detail{width:auto;margin:6px 0 0;padding:5px 12px;border-radius:99px;font-size:14px;background:#eef6ec;color:#0d5c2e}
+.adm-stat.blue{border-color:#9ec5ff;background:#eef5ff}.adm-stat.blue .adm-stat-icon{background:#2563eb}
+.adm-stat.green{border-color:#9fdcb2;background:#edfbf0}.adm-stat.green .adm-stat-icon{background:#16a34a}
+.adm-stat.orange{border-color:#ffc79a;background:#fff5ea}.adm-stat.orange .adm-stat-icon{background:#f97316}
+.adm-stat.purple{border-color:#d3b8ff;background:#f6f0ff}.adm-stat.purple .adm-stat-icon{background:#7c3aed}
+.adm-two{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin-bottom:16px;align-items:stretch}
+.adm-panel{background:#fff;border-radius:18px;padding:0 18px 18px;box-shadow:0 6px 18px rgba(13,59,22,.10);overflow:hidden}
+.adm-panel-head{margin:0 -18px 14px;padding:12px 18px;background:linear-gradient(90deg,#0d5c2e,#128a43);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.adm-month{background:#fff;color:#0d5c2e;border-radius:10px;padding:3px 12px;font-size:15px}
+.adm-all{width:auto;margin:0;background:#ffd21f;color:#0d3b16;padding:5px 14px;border-radius:99px;font-size:15px}
+.adm-income{display:flex;gap:16px;align-items:center}.adm-chart-wrap{flex:1;min-width:0}
+.adm-chart{width:100%;height:auto;display:block}
+.adm-income-nums{display:flex;flex-direction:column;gap:18px;min-width:150px}
+.adm-income-nums>div{display:flex;flex-direction:column;font-size:24px}
+.adm-income-nums span{font-size:16px;font-weight:700;color:#345}
+.adm-income-nums b{font-size:34px;color:#0d7a3e;line-height:1.1}
+.adm-notices{list-style:none;margin:0;padding:0}
+.adm-notices li{display:flex;gap:10px;align-items:flex-start;padding:11px 2px;border-bottom:1px solid #e2eee0}
+.adm-notices li span:nth-child(2){flex:1}.adm-notices time{color:#567;white-space:nowrap;font-size:14px}
+.adm-dot{width:11px;height:11px;flex:0 0 11px;border-radius:50%;background:#16a34a;margin-top:7px}
+.adm-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.adm-quick-card{margin:0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 8px;border-radius:16px;border:2px solid;font-size:16px}
+.adm-quick-card span{font-size:34px}
+.adm-quick-card.blue{background:#eef5ff;color:#1d4ed8;border-color:#9ec5ff}
+.adm-quick-card.purple{background:#f6f0ff;color:#6d28d9;border-color:#d3b8ff}
+.adm-quick-card.orange{background:#fff5ea;color:#c2410c;border-color:#ffc79a}
+.adm-quick-card.green{background:#edfbf0;color:#15803d;border-color:#9fdcb2}
+.adm-support p{line-height:1.8}
+.adm-support-bubble{display:inline-block;background:#0d7a3e;color:#fff;font-weight:800;border-radius:16px 16px 16px 4px;padding:8px 16px;margin:14px 0 0}
+.adm-table-wrap{overflow-x:auto}
+.adm-footer{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between;background:#052e15;color:#eaffef;padding:14px 22px;font-size:15px}
+@media(max-width:980px){.adm-stats{grid-template-columns:1fr 1fr}.adm-two{grid-template-columns:1fr}.adm-scene{display:none}}
+@media(max-width:720px){
+  .adm-header{padding:12px 14px;min-height:0}.adm-logo{width:58px;height:58px}
+  .adm-title h1{font-size:26px}.adm-title p{font-size:15px}
+  .adm-admin-name{display:none}.adm-avatar{width:38px;height:38px}
+  .adm-layout{flex-direction:column}
+  .adm-sidebar{width:100%;flex:none;padding:12px 0 10px}
+  .adm-profile{flex-direction:row;justify-content:center;padding-bottom:10px}
+  .adm-avatar.big{width:46px;height:46px;font-size:17px}
+  .adm-menu{flex-direction:row;overflow-x:auto;padding:0 10px;gap:8px}
+  .adm-menu button{width:auto;white-space:nowrap;border-radius:99px;padding:9px 14px;font-size:15px;background:rgba(255,255,255,.10)}
+  .adm-menu .adm-logout{margin:0}
+  .adm-slogan{padding:12px 10px 2px;font-size:19px}
+  .adm-main{padding:12px}.adm-quick{grid-template-columns:1fr 1fr}
+  .adm-income{flex-direction:column;align-items:stretch}
+  .adm-income-nums{flex-direction:row;justify-content:space-around}
+  .wa-support{flex-direction:column;align-items:stretch;text-align:center}
+  .wa-btn{justify-content:center}
+}
+@media(max-width:460px){.adm-stats{grid-template-columns:1fr}.adm-pagehead{flex-direction:column;align-items:flex-start}}

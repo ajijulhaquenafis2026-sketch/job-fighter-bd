@@ -26,6 +26,17 @@ function hero() {
   <p class="sub">প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>`;
 }
 
+
+// ---------- WhatsApp support (যেকোনো সহযোগিতার জন্য) ----------
+const WA_NUMBER = '01867456666';
+const WA_LINK = 'https://wa.me/8801867456666';
+const WA_SVG = `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413"/></svg>`;
+function waSupportHTML(compact) {
+  return `<div class="wa-support${compact ? ' compact' : ''}">
+    <div class="wa-support-text"><b>যেকোনো সহযোগিতার জন্য</b><br><span>WhatsApp-এ মেসেজ করো: <b>${WA_NUMBER}</b></span></div>
+    <a class="wa-btn" href="${WA_LINK}" target="_blank" rel="noopener">${WA_SVG}<span>WhatsApp<br>${WA_NUMBER}</span></a></div>`;
+}
+
 // ---------- PWA: Add to Home Screen / install ----------
 let deferredInstallPrompt = null;
 let appInstalled = false;
@@ -79,7 +90,7 @@ if ('serviceWorker' in navigator) {
 }
 
 // ---------- first page / sign-in ----------
-function viewLogin() {
+function viewLogin() { document.body.classList.remove('admin-mode');
   app.innerHTML = `${hero()}<div class="card">
     <label>মোবাইল নম্বর</label><input id="phone" inputmode="numeric" placeholder="01XXXXXXXXX">
     <label>PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="তোমার PIN">
@@ -87,7 +98,7 @@ function viewLogin() {
     <p class="center muted">নতুন অ্যাকাউন্ট খুলতে চাও?</p>
     <button class="ghost" id="goSignup">মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন</button>
     <button class="ghost" id="goAdmin">🔐 অ্যাডমিন লগইন</button>
-    ${installBtnHTML()}</div>`;
+    ${installBtnHTML()}${waSupportHTML(true)}</div>`;
   bindInstall();
   $('#login').onclick = async () => {
     try { const d = await api('/api/login', { body: { phone: $('#phone').value.trim(), pin: $('#pin').value } });
@@ -108,7 +119,7 @@ function viewSignup() {
     <label>যে নম্বর থেকে টাকা পাঠিয়েছ</label><input id="sender" inputmode="numeric" placeholder="01XXXXXXXXX">
     <label>TrxID</label><input id="trxid" placeholder="যেমন: 9HX7K2LMNP">
     <button id="go">রিকোয়েস্ট পাঠাও</button><div id="m"></div>
-    <button class="ghost" id="back">← সাইন ইন</button></div>`;
+    <button class="ghost" id="back">← সাইন ইন</button>${waSupportHTML(true)}</div>`;
   $('#copy').onclick = () => navigator.clipboard.writeText(cfg.payNumber);
   $('#back').onclick = viewLogin;
   $('#go').onclick = async () => {
@@ -132,7 +143,7 @@ async function viewHome() {
     ${me.expiry ? `<br><span class="muted">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</span>` : ''}</p>
     <div class="row"><button class="ghost" id="statusBtn">আমার রিকোয়েস্টের অবস্থা</button>
     <button class="ghost" id="profileBtn">প্রোফাইল এডিট</button></div>
-    <button class="ghost" id="logout">সাইন আউট</button>${installBtnHTML()}</div>
+    <button class="ghost" id="logout">সাইন আউট</button>${installBtnHTML()}${waSupportHTML(true)}</div>
     ${st !== 'active' ? `<div class="card"><p>${st === 'expired' || st === 'rejected' ? 'আবার ১০০ টাকা পাঠিয়ে নতুন TrxID দিয়ে রিকোয়েস্ট করো।' : 'অ্যাডমিন অ্যাকসেপ্ট করলেই পরীক্ষা চালু হবে।'}</p>
       <button id="renew">${st === 'pending' ? 'অবস্থা আবার চেক করো' : 'নবায়ন / নতুন রিকোয়েস্ট'}</button></div>` : `
     <div class="card"><h3>📝 মডেল টেস্ট দাও</h3>
@@ -190,7 +201,7 @@ async function viewStatus() {
     <table><tr><th>মাধ্যম</th><th>TrxID</th><th>টাকা</th><th>অবস্থা</th></tr>
     ${d.payments.map(p => `<tr><td>${esc(p.method)}<br><span class="muted">${esc(p.sender)}</span></td><td>${esc(p.trxid)}</td><td>${bn(p.amount)}</td>
       <td><span class="badge ${p.status === 'approved' ? 'active' : p.status}">${{pending:'পেন্ডিং',approved:'সম্পন্ন ✅',rejected:'বাতিল ❌'}[p.status]}</span></td></tr>`).join('') || '<tr><td colspan="4">কোনো রিকোয়েস্ট নেই</td></tr>'}
-    </table><button id="again">অবস্থা আবার চেক করো</button><button class="ghost" id="back">← হোম</button></div>`;
+    </table><button id="again">অবস্থা আবার চেক করো</button><button class="ghost" id="back">← হোম</button>${waSupportHTML(true)}</div>`;
   $('#again').onclick = viewStatus; $('#back').onclick = viewHome;
 }
 function viewProfile() {
@@ -247,7 +258,7 @@ function runExam(exam, seconds, negative) {
 }
 
 // ---------- admin ----------
-function viewAdminLogin() {
+function viewAdminLogin() { document.body.classList.remove('admin-mode');
   const setup = !cfg.adminSetup;
   app.innerHTML = `${hero()}<div class="card"><h2 class="center">🔐 অ্যাডমিন ${setup ? 'অ্যাকাউন্ট খুলো' : 'লগইন'}</h2>
     ${setup ? '<p class="muted center">প্রথমবার: নিজের নম্বর ও পাসওয়ার্ড বানিয়ে নাও। পাসওয়ার্ড মনে রেখো।</p>' : ''}
@@ -266,48 +277,197 @@ function viewAdminLogin() {
     } catch (e) { msg('#m', e.message); }
   };
 }
-let adminTab = 'payments', adminData = null, editingSet = null;
+let adminTab = 'dashboard', adminData = null, editingSet = null;
+const ADMIN_MENU = [
+  ['dashboard', '🏠', 'ড্যাশবোর্ড'], ['payments', '💰', 'পেমেন্ট রিকোয়েস্ট'],
+  ['students', '👥', 'শিক্ষার্থী ম্যানেজমেন্ট'], ['exams', '📝', 'পরীক্ষা ও প্রশ্ন'],
+  ['notices', '📣', 'নোটিশ'], ['report', '📊', 'রিপোর্ট'],
+  ['settings', '⚙️', 'সেটিংস'], ['help', '🎧', 'সাহায্য'],
+];
+function adminScenery() {
+  // Inline SVG: Shaheed Minar + Bangladesh flag + crowd/trees silhouette (no external images)
+  return `<svg class="adm-scene" viewBox="0 0 460 120" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <circle cx="392" cy="34" r="52" fill="#ffffff" opacity=".14"/>
+    <g fill="#062d16" opacity=".55"><circle cx="40" cy="86" r="26"/><circle cx="84" cy="76" r="32"/><circle cx="128" cy="88" r="24"/><rect x="0" y="96" width="460" height="24"/></g>
+    <g fill="#041f0e"><circle cx="150" cy="92" r="7"/><path d="M140 120v-16q10-8 20 0v16Z"/><path d="M156 96l14-18 5 4-12 18Z"/>
+    <circle cx="190" cy="90" r="7"/><path d="M180 120v-18q10-8 20 0v18Z"/><path d="M184 94l-14-16 5-4 13 15Z"/>
+    <circle cx="228" cy="94" r="6"/><path d="M219 120v-14q9-7 18 0v14Z"/></g>
+    <g><path d="M300 118 L322 34 L332 118Z" fill="#e8f3e4"/><path d="M332 118 L344 18 L356 118Z" fill="#ffffff"/>
+    <path d="M356 118 L368 34 L390 118Z" fill="#e8f3e4"/><circle cx="345" cy="52" r="9" fill="#f42a41"/>
+    <rect x="292" y="114" width="106" height="6" fill="#041f0e"/></g>
+    <g><rect x="398" y="8" width="4" height="112" fill="#263238"/>
+    <path d="M402 10 q28 -8 52 2 v30 q-24 -10 -52 -2Z" fill="#006a4e"/><circle cx="428" cy="25" r="10" fill="#f42a41"/></g>
+  </svg>`;
+}
+function adminNotices() {
+  // Real notices derived from live admin data (no fabricated dates/counts).
+  const list = [{ text: 'Job Fighter BD অ্যাপ ব্যবহারের জন্য ধন্যবাদ।', date: new Date() }];
+  const pending = adminData.payments.filter(p => p.status === 'pending');
+  if (pending.length) list.push({ text: `${bn(pending.length)}টি পেমেন্ট রিকোয়েস্ট অনুমোদনের অপেক্ষায় আছে।`, date: new Date(pending[0].created) });
+  const live = adminData.examSets.filter(e => e.status === 'live');
+  if (live.length) list.push({ text: `${bn(live.length)}টি পরীক্ষা এখন লাইভ আছে: ${live.map(e => e.title).join(', ')}`, date: new Date(live[0].created || Date.now()) });
+  const expired = adminData.students.filter(x => x.status === 'expired');
+  if (expired.length) list.push({ text: `${bn(expired.length)}জন শিক্ষার্থীর মেয়াদ শেষ হয়েছে — নবায়নের কথা জানাতে পারো।`, date: new Date() });
+  adminData.payments.filter(p => p.status === 'approved').slice(0, 3)
+    .forEach(p => list.push({ text: `${p.student.name}-এর পেমেন্ট অনুমোদিত হয়েছে (${bn(p.amount)} টাকা)।`, date: new Date(p.reviewedAt || p.created) }));
+  return list;
+}
+function incomeChart() {
+  // Cumulative approved-payment income by day, current month — real data only.
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
+  const daily = new Array(today).fill(0);
+  adminData.payments.filter(p => p.status === 'approved').forEach(p => {
+    const d = new Date(p.reviewedAt || p.created);
+    if (d.getFullYear() === y && d.getMonth() === m && d.getDate() <= today) daily[d.getDate() - 1] += p.amount;
+  });
+  let run = 0; const cum = daily.map(v => (run += v));
+  const max = Math.max(100, Math.ceil(run / 50) * 50);
+  const W = 520, H = 210, L = 44, B = 26, T = 14;
+  const X = i => L + (today === 1 ? 0 : i * (W - L - 16) / (today - 1));
+  const Y = v => T + (H - T - B) * (1 - v / max);
+  const pts = cum.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+  const grid = [0, .5, 1].map(f => { const v = Math.round(max * f);
+    return `<line x1="${L}" y1="${Y(v)}" x2="${W - 10}" y2="${Y(v)}" stroke="#d7e8d5"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="#567">${bn(v)}</text>`; }).join('');
+  const labels = [...new Set([1, 7, 14, 21, today].filter(d => d <= today))]
+    .map(d => `<text x="${X(d - 1)}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#567">${bn(d)} ${now.toLocaleDateString('en-GB', { month: 'short' })}</text>`).join('');
+  const last = cum[cum.length - 1] || 0;
+  return `<svg class="adm-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="এই মাসের আয়ের গ্রাফ">
+    ${grid}<polyline points="${pts}" fill="none" stroke="#0d7a3e" stroke-width="3" stroke-linejoin="round"/>
+    <polygon points="${L},${Y(0)} ${pts} ${X(today - 1)},${Y(0)}" fill="#0d7a3e" opacity=".10"/>
+    ${cum.map((v, i) => (i === today - 1 || daily[i] > 0) ? `<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="#0d7a3e"/>` : '').join('')}
+    <g><rect x="${Math.min(X(today - 1) - 8, W - 86)}" y="${Math.max(Y(last) - 34, 2)}" rx="9" width="78" height="26" fill="#0d5c2e"/>
+    <text x="${Math.min(X(today - 1) - 8, W - 86) + 39}" y="${Math.max(Y(last) - 34, 2) + 18}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">৳${bn(last)}</text></g>
+    ${labels}</svg>`;
+}
 async function viewAdmin() {
   try { adminData = await api('/api/admin/dashboard', {}, true); }
   catch { return viewAdminLogin(); }
+  document.body.classList.add('admin-mode');
   const t = adminData.totals;
+  const pendingPays = adminData.payments.filter(p => p.status === 'pending').length;
+  const notices = adminNotices();
+  const todayStr = new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
   let body = '';
-  if (adminTab === 'payments') {
-    body = `<table><tr><th>শিক্ষার্থী</th><th>পেমেন্ট</th><th>অবস্থা</th><th></th></tr>
+  if (adminTab === 'dashboard') {
+    const stat = (cls, icon, label, val, tab) => `<div class="adm-stat ${cls}">
+      <div class="adm-stat-icon">${icon}</div><div class="adm-stat-main"><span>${label}</span><b>${bn(val)}</b>
+      <button class="adm-detail" data-goto="${tab}">বিস্তারিত দেখুন →</button></div></div>`;
+    body = `<div class="adm-stats">
+      ${stat('blue', '👥', 'মোট শিক্ষার্থী', t.students, 'students')}
+      ${stat('green', '🧾', 'পেন্ডিং আবেদন', pendingPays, 'payments')}
+      ${stat('orange', '✔️', 'সক্রিয় শিক্ষার্থী', t.active, 'students')}
+      ${stat('purple', '🕐', 'মেয়াদ শেষ', t.expired, 'students')}</div>
+    <div class="adm-two">
+      <section class="adm-panel"><h3 class="adm-panel-head">📊 আয়ের সারসংক্ষেপ <span class="adm-month">📅 এই মাস</span></h3>
+        <div class="adm-income"><div class="adm-chart-wrap">${incomeChart()}</div>
+        <div class="adm-income-nums">
+          <div>💰<span>এই মাসের আয়</span><b>৳${bn(t.incomeMonth)}</b></div>
+          <div>🪙<span>মোট আয়</span><b>৳${bn(t.incomeTotal)}</b></div>
+        </div></div></section>
+      <section class="adm-panel"><h3 class="adm-panel-head">📣 সাম্প্রতিক নোটিশ <button class="adm-all" data-goto="notices">সব দেখুন →</button></h3>
+        <ul class="adm-notices">${notices.slice(0, 4).map(n =>
+          `<li><span class="adm-dot"></span><span>${esc(n.text)}</span><time>${n.date.toLocaleDateString('bn-BD')}</time></li>`).join('')}</ul></section>
+    </div>
+    <div class="adm-two">
+      <section class="adm-panel"><h3 class="adm-panel-head">⭐ দ্রুত কার্যক্রম</h3>
+        <div class="adm-quick">
+          ${[['payments','💳','পেমেন্ট রিকোয়েস্ট','blue'],['students','👥','শিক্ষার্থী ম্যানেজমেন্ট','purple'],
+             ['exams','📝','পরীক্ষা ও প্রশ্ন','orange'],['settings','⚙️','সেটিংস','green']]
+            .map(([k, i, l, c]) => `<button class="adm-quick-card ${c}" data-goto="${k}"><span>${i}</span>${l}</button>`).join('')}
+        </div></section>
+      <section class="adm-panel adm-support"><h3 class="adm-panel-head">🎧 সহায়তা কেন্দ্র</h3>
+        <p>✔️ যেকোনো সমস্যায় আমাদের সাথে যোগাযোগ করুন।<br>✔️ আপনার প্রশ্নের উত্তর পাবেন দ্রুত।</p>
+        ${waSupportHTML(false)}
+        <p class="adm-support-bubble">আমরা আছি আপনার সাথে!</p></section>
+    </div>`;
+  } else if (adminTab === 'payments') {
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">💰 পেমেন্ট রিকোয়েস্ট</h3><div class="adm-table-wrap">
+    <table><tr><th>শিক্ষার্থী</th><th>পেমেন্ট</th><th>অবস্থা</th><th></th></tr>
     ${adminData.payments.map(p => `<tr><td><b>${esc(p.student.name)}</b><br>${esc(p.student.phone)}</td>
       <td>${esc(p.method)} ${bn(p.amount)} টাকা<br>পাঠিয়েছে: ${esc(p.sender)}<br>TrxID: <b>${esc(p.trxid)}</b><br><span class="muted">${new Date(p.created).toLocaleString('bn-BD')}</span></td>
       <td><span class="badge ${p.status === 'approved' ? 'active' : p.status}">${{pending:'পেন্ডিং',approved:'অনুমোদিত',rejected:'বাতিল'}[p.status]}</span></td>
-      <td>${p.status === 'pending' ? `<button class="small" data-approve="${p.id}">অ্যাকসেপ্ট</button><button class="small red" data-reject="${p.id}">বাতিল</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4">কোনো রিকোয়েস্ট নেই</td></tr>'}</table>`;
+      <td>${p.status === 'pending' ? `<button class="small" data-approve="${p.id}">অ্যাকসেপ্ট</button><button class="small red" data-reject="${p.id}">বাতিল</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4">কোনো রিকোয়েস্ট নেই</td></tr>'}</table></div></section>`;
   } else if (adminTab === 'students') {
-    body = `<input id="search" placeholder="নাম/নম্বর দিয়ে খোঁজো"><table id="st"><tr><th>নাম</th><th>নম্বর</th><th>অবস্থা</th><th>মেয়াদ</th></tr>
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">👥 শিক্ষার্থী ম্যানেজমেন্ট</h3>
+    <input id="search" placeholder="নাম/নম্বর দিয়ে খোঁজো"><div class="adm-table-wrap"><table id="st"><tr><th>নাম</th><th>নম্বর</th><th>অবস্থা</th><th>মেয়াদ</th></tr>
     ${adminData.students.map(s => `<tr data-s="${esc(s.name)} ${esc(s.phone)}"><td>${esc(s.name)}</td><td>${esc(s.phone)}</td>
-      <td><span class="badge ${s.status}">${esc(s.status)}</span></td><td>${s.expiry ? new Date(s.expiry).toLocaleDateString('bn-BD') : '—'}</td></tr>`).join('')}</table>`;
+      <td><span class="badge ${s.status}">${{active:'সক্রিয়',pending:'পেন্ডিং',rejected:'বাতিল',expired:'মেয়াদ শেষ'}[s.status] || esc(s.status)}</span></td><td>${s.expiry ? new Date(s.expiry).toLocaleDateString('bn-BD') : '—'}</td></tr>`).join('') || '<tr><td colspan="4">এখনো কোনো শিক্ষার্থী নেই</td></tr>'}</table></div></section>`;
   } else if (adminTab === 'exams') {
-    body = `<button id="newSet">+ নতুন পরীক্ষা বানাও</button>
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">📝 পরীক্ষা ও প্রশ্ন</h3>
+    <button id="newSet">+ নতুন পরীক্ষা বানাও</button>
     ${adminData.examSets.map(e => `<p><b>${esc(e.title)}</b> (${esc(e.subject)}, ${bn(e.count)} প্রশ্ন)
       <span class="badge ${e.status === 'live' ? 'active' : ''}">${e.status === 'live' ? '🔴 লাইভ' : 'ড্রাফট'}</span>
-      <button class="small ghost" data-edit="${e.id}">এডিট</button><button class="small red" data-del="${e.id}">মুছো</button></p>`).join('') || '<p>এখনো কোনো পরীক্ষা বানানো হয়নি।</p>'}
-    <div id="setForm"></div>`;
+      <button class="small ghost" data-edit="${e.id}">এডিট</button><button class="small red" data-del="${e.id}">মুছো</button></p>`).join('') || '<p>এখনো কোনো পরীক্ষা বানানো হয়নি। বিষয়ভিত্তিক পরীক্ষা (বাংলা/ইংরেজি/সাধারণ জ্ঞান/গণিত/মিশ্র) শিক্ষার্থীরা সরাসরি দিতে পারে।</p>'}
+    <div id="setForm"></div></section>`;
+  } else if (adminTab === 'notices') {
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">📣 নোটিশ</h3>
+      <ul class="adm-notices">${notices.map(n =>
+        `<li><span class="adm-dot"></span><span>${esc(n.text)}</span><time>${n.date.toLocaleDateString('bn-BD')}</time></li>`).join('')}</ul>
+      <p class="muted">নোটিশগুলো অ্যাপের আসল অবস্থা থেকে তৈরি হয় — পেন্ডিং রিকোয়েস্ট, লাইভ পরীক্ষা ও অনুমোদিত পেমেন্ট অনুযায়ী বদলায়।</p></section>`;
+  } else if (adminTab === 'report') {
+    const approved = adminData.payments.filter(p => p.status === 'approved').length;
+    const rejected = adminData.payments.filter(p => p.status === 'rejected').length;
+    const live = adminData.examSets.filter(e => e.status === 'live').length;
+    const row = (l, v) => `<tr><td>${l}</td><td><b>${v}</b></td></tr>`;
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">📊 রিপোর্ট</h3><div class="adm-table-wrap"><table>
+      ${row('মোট শিক্ষার্থী', bn(t.students))}${row('সক্রিয় শিক্ষার্থী', bn(t.active))}
+      ${row('পেন্ডিং শিক্ষার্থী', bn(t.pending))}${row('মেয়াদ শেষ', bn(t.expired))}
+      ${row('পেন্ডিং পেমেন্ট রিকোয়েস্ট', bn(pendingPays))}${row('অনুমোদিত পেমেন্ট', bn(approved))}
+      ${row('বাতিল পেমেন্ট', bn(rejected))}${row('এই মাসের আয়', '৳' + bn(t.incomeMonth))}
+      ${row('মোট আয়', '৳' + bn(t.incomeTotal))}
+      ${row('মোট পরীক্ষা (অ্যাডমিনের বানানো)', bn(adminData.examSets.length) + 'টি, লাইভ ' + bn(live) + 'টি')}
+      ${t.results !== undefined ? row('জমা পড়া পরীক্ষার ফলাফল', bn(t.results) + 'টি') : ''}
+      </table></div>
+      <h3 class="adm-panel-head" style="margin-top:18px">📊 আয়ের সারসংক্ষেপ (এই মাস)</h3>${incomeChart()}</section>`;
+  } else if (adminTab === 'help') {
+    body = `<section class="adm-panel adm-support"><h3 class="adm-panel-head">🎧 সহায়তা কেন্দ্র</h3>
+      <p>✔️ যেকোনো সমস্যায় আমাদের সাথে যোগাযোগ করুন।<br>✔️ আপনার প্রশ্নের উত্তর পাবেন দ্রুত।</p>
+      ${waSupportHTML(false)}
+      <p class="muted">পেমেন্ট যাচাই: শিক্ষার্থীর পাঠানো TrxID নিজের বিকাশ/নগদ অ্যাপে মিলিয়ে তারপর পেমেন্ট রিকোয়েস্ট থেকে অ্যাকসেপ্ট করো। অ্যাকসেপ্ট করলেই শিক্ষার্থীর ৩০ দিনের মেয়াদ চালু হবে।</p></section>`;
   } else {
-    body = `<label>পুরনো পাসওয়ার্ড</label><input id="oldPw" type="password">
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">⚙️ সেটিংস</h3>
+      <p>অ্যাডমিন নম্বর: <b>${esc(adminData.admin?.phone || cfg.payNumber)}</b><br>
+      পেমেন্ট নম্বর (বিকাশ/নগদ): <b>${esc(cfg.payNumber)}</b><br>
+      কোর্স ফি: <b>${bn(cfg.price)} টাকা</b> • মেয়াদ: <b>${bn(cfg.days)} দিন</b></p>
+      <label>পুরনো পাসওয়ার্ড</label><input id="oldPw" type="password">
       <label>নতুন পাসওয়ার্ড</label><input id="newPw" type="password">
-      <button id="chgPw">পাসওয়ার্ড বদলাও</button><div id="m"></div>`;
+      <button id="chgPw">পাসওয়ার্ড বদলাও</button><div id="m"></div>
+      ${waSupportHTML(true)}</section>`;
   }
-  app.innerHTML = `<div class="top"><img src="${LOGO}"><div><b>🛡️ অ্যাডমিন ড্যাশবোর্ড</b><br><span class="muted">Job Fighter BD</span></div>
-    <span style="flex:1"></span><button class="small ghost" id="out">লগআউট</button></div>
-    <div class="card"><div class="grid">
-      <div class="tile">শিক্ষার্থী<br><span class="big">${bn(t.students)}</span></div>
-      <div class="tile">পেন্ডিং<br><span class="big">${bn(t.pending)}</span></div>
-      <div class="tile">সক্রিয়<br><span class="big">${bn(t.active)}</span></div>
-      <div class="tile">মেয়াদ শেষ<br><span class="big">${bn(t.expired)}</span></div>
-      <div class="tile">এই মাসের আয়<br><span class="big">${bn(t.incomeMonth)}৳</span></div>
-      <div class="tile">মোট আয়<br><span class="big">${bn(t.incomeTotal)}৳</span></div></div></div>
-    <div class="card"><div class="tabs">
-      ${[['payments','💰 পেমেন্ট রিকোয়েস্ট'],['students','👥 শিক্ষার্থী'],['exams','📝 পরীক্ষা ও প্রশ্ন'],['settings','⚙️ সেটিংস']]
-        .map(([k, label]) => `<button data-tab="${k}" class="${adminTab === k ? 'sel' : ''}">${label}</button>`).join('')}
-      </div><div style="margin-top:14px">${body}</div></div>`;
-  $('#out').onclick = () => { aToken = ''; sessionStorage.removeItem('jf_atoken'); viewLogin(); };
+  const menuLabel = (ADMIN_MENU.find(([k]) => k === adminTab) || ADMIN_MENU[0])[2];
+  app.innerHTML = `<div class="adm">
+    <header class="adm-header">
+      <img class="adm-logo" src="${LOGO}" alt="Job Fighter BD logo">
+      <div class="adm-title"><h1>Job Fighter <span>BD</span></h1><p>— সরকারি চাকরির প্রস্তুতি —</p></div>
+      ${adminScenery()}
+      <div class="adm-admin-chip">
+        <button class="adm-bell" data-goto="payments" aria-label="পেন্ডিং রিকোয়েস্ট">🔔${pendingPays ? `<span class="adm-bell-badge">${bn(pendingPays)}</span>` : ''}</button>
+        <span class="adm-avatar">AH</span>
+        <span class="adm-admin-name"><b>Ajijul Haque</b><small>Admin</small></span>
+      </div>
+    </header>
+    <div class="adm-layout">
+      <aside class="adm-sidebar">
+        <div class="adm-profile"><span class="adm-avatar big">AH</span>
+          <b>Ajijul Haque</b><span class="adm-role">✔️ Administrator</span></div>
+        <nav class="adm-menu">
+          ${ADMIN_MENU.map(([k, i, l]) => `<button data-tab="${k}" class="${adminTab === k ? 'sel' : ''}"><span>${i}</span>${l}${k === 'payments' && pendingPays ? `<em>${bn(pendingPays)}</em>` : ''}</button>`).join('')}
+          <button id="out" class="adm-logout"><span>↩️</span>লগআউট</button>
+        </nav>
+        <p class="adm-slogan">তোমার স্বপ্ন<br>আমাদের সমর্থন</p>
+      </aside>
+      <main class="adm-main">
+        <div class="adm-pagehead"><h2>🏠 ${menuLabel}</h2><span>📅 আজ: ${todayStr}</span></div>
+        ${body}
+      </main>
+    </div>
+    <footer class="adm-footer"><span>© 2026 Job Fighter BD. All Rights Reserved.</span>
+      <span>গোপনীয়তা নীতি | শর্তাবলী | যোগাযোগ</span>
+      <span>Developed with ❤️ for Job Aspirants</span></footer>
+  </div>`;
+  $('#out').onclick = () => { aToken = ''; sessionStorage.removeItem('jf_atoken'); adminTab = 'dashboard'; viewLogin(); };
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { adminTab = b.dataset.tab; viewAdmin(); });
+  document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { adminTab = b.dataset.goto; viewAdmin(); });
   document.querySelectorAll('[data-approve]').forEach(b => b.onclick = async () => { await api('/api/admin/review', { body: { paymentId: b.dataset.approve, action: 'approve' } }, true); viewAdmin(); });
   document.querySelectorAll('[data-reject]').forEach(b => b.onclick = async () => { await api('/api/admin/review', { body: { paymentId: b.dataset.reject, action: 'reject' } }, true); viewAdmin(); });
   const search = $('#search');
@@ -320,35 +480,6 @@ async function viewAdmin() {
     catch (e) { msg('#m', e.message); }
   };
 }
-function setForm(set) {
-  editingSet = set;
-  const qsText = set ? set.questions.map(q => [q.q, ...q.o, q.a + 1, q.e || ''].join('\n')).join('\n---\n') : '';
-  $('#setForm').innerHTML = `<h3>${set ? 'পরীক্ষা এডিট' : 'নতুন পরীক্ষা'}</h3>
-    <label>পরীক্ষার নাম</label><input id="sTitle" value="${esc(set?.title || '')}" placeholder="যেমন: NSI লাইভ টেস্ট ১">
-    <label>বিষয়</label><select id="sSubject">${[['mixed','সব বিষয় একত্রে (মিশ্র)'],['bangla','বাংলা'],['english','ইংরেজি'],['gk','সাধারণ জ্ঞান'],['math','গণিত']]
-      .map(([v, l]) => `<option value="${v}" ${set?.subject === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <div class="row"><div><label>সময় (মিনিট)</label><input id="sDur" type="number" value="${set?.durationMin || 25}"></div>
-    <div><label>নেগেটিভ মার্কিং</label><input id="sNeg" type="number" step="0.25" value="${set?.negative || 0}"></div></div>
-    <label>অবস্থা</label><select id="sStatus"><option value="draft" ${set?.status !== 'live' ? 'selected' : ''}>ড্রাফট (লুকানো)</option>
-    <option value="live" ${set?.status === 'live' ? 'selected' : ''}>🔴 লাইভ (শিক্ষার্থীরা দেখবে)</option></select>
-    <label>প্রশ্নগুলো (একসঙ্গে অনেক পেস্ট করা যাবে)</label>
-    <p class="muted">প্রতিটা প্রশ্নের ধরন: ১ম লাইনে প্রশ্ন, পরের ৪ লাইনে অপশন, তারপর সঠিক উত্তরের নম্বর (১–৪), চাইলে পরের লাইনে ব্যাখ্যা। প্রশ্নের মাঝে আলাদা লাইনে --- দাও।</p>
-    <textarea id="sQs" rows="14" placeholder="বাংলাদেশের রাজধানী কোনটি?&#10;ঢাকা&#10;চট্টগ্রাম&#10;খুলনা&#10;রাজশাহী&#10;1&#10;ঢাকা বাংলাদেশের রাজধানী।&#10;---&#10;পরের প্রশ্ন...">${esc(qsText)}</textarea>
-    <button id="saveSet">সেভ করো</button><div id="m"></div>`;
-  $('#saveSet').onclick = async () => {
-    const questions = $('#sQs').value.split(/\n---\n?/).map(block => {
-      const lines = block.split('\n').map(x => x.trim()).filter(Boolean);
-      if (lines.length < 6) return null;
-      return { q: lines[0], o: lines.slice(1, 5), a: Number(lines[5]) - 1, e: lines[6] || '' };
-    }).filter(Boolean);
-    try { await api('/api/admin/exam-sets', { body: { id: set?.id, title: $('#sTitle').value.trim(), subject: $('#sSubject').value,
-      durationMin: Number($('#sDur').value), negative: Number($('#sNeg').value), status: $('#sStatus').value, questions } }, true);
-      viewAdmin();
-    } catch (e) { msg('#m', e.message); }
-  };
-  $('#setForm').scrollIntoView({ behavior: 'smooth' });
-}
-
 (async () => {
   try { cfg = await api('/api/config'); } catch {}
   if (sToken && me) viewHome(); else viewLogin();

@@ -254,7 +254,9 @@ app.get('/api/admin/dashboard', (req, res) => {
       expired: students.filter(s => s.status === 'expired').length,
       incomeTotal: approved.reduce((a, p) => a + p.amount, 0),
       incomeMonth: approved.filter(p => (p.reviewedAt || p.created).startsWith(month)).reduce((a, p) => a + p.amount, 0),
+      results: state.results.length,
     },
+    admin: { phone: state.admin ? state.admin.phone : null },
     students, payments,
     examSets: state.examSets.map(e => ({ ...e, count: e.questions.length })),
   });
