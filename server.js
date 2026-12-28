@@ -130,7 +130,10 @@ app.get('/api/exams', (req, res) => {
   const live = state.examSets.filter(e => e.status === 'live' && (!e.startAt || new Date(e.startAt) <= now) && (!e.endAt || new Date(e.endAt) >= now))
     .map(e => ({ id: e.id, title: e.title, subject: e.subject, count: e.questions.length, durationMin: e.durationMin, negative: e.negative }));
   const mine = state.results.filter(r => r.studentId === s.id).slice(-20).reverse();
-  res.json({ live, results: mine });
+  // Additive only: question-bank sizes for the subject cards (old clients ignore this).
+  const banks = { bangla: BANK.bangla.length, english: BANK.english.length, gk: BANK.gk.length, math: BANK.math.length };
+  banks.mixed = banks.bangla + banks.english + banks.gk + banks.math;
+  res.json({ live, results: mine, banks });
 });
 app.post('/api/exams/start', (req, res) => {
   const s = requireActive(req, res); if (!s) return;
@@ -142,15 +145,27 @@ app.post('/api/exams/start', (req, res) => {
     questions = set.questions; title = set.title;
     return res.json({ title, subject: set.subject, durationMin: set.durationMin, negative: set.negative, setId, questions: questions.map(q => ({ q: q.q, o: q.o })) , _key: undefined, _answers: undefined, examToken: token({ role: 'exam', sid: s.id, setId }) });
   }
-  const poolQ = subject === 'mixed' ? [...BANK.bangla, ...BANK.english, ...BANK.gk, ...BANK.math] : (BANK[subject] || BANK.gk);
-  questions = shuffle(poolQ).slice(0, Math.min(Number(count) || 10, poolQ.length));
-  title = { bangla: 'বাংলা', english: 'English', gk: 'সাধারণ জ্ঞান', math: 'গণিত', mixed: 'মিশ্র' }[subject] + ' মডেল টেস্ট';
+  // Subject-wise tests draw only from that subject's bank; 'mixed' draws
+  // evenly across all four banks. Answers stay server-side in _staging.
+  const SUBJECTS = ['bangla', 'english', 'gk', 'math', 'mixed'];
+  const subj = SUBJECTS.includes(subject) ? subject : 'mixed';
+  const n = [10, 15, 25].includes(Number(count)) ? Number(count) : 10;
+  if (subj === 'mixed') {
+    const pools = ['bangla', 'english', 'gk', 'math'].map(k => shuffle(BANK[k]));
+    questions = [];
+    for (let i = 0; questions.length < n; i++)
+      for (const pool of pools) { if (pool[i] && questions.length < n) questions.push(pool[i]); }
+    questions = shuffle(questions);
+  } else {
+    questions = shuffle(BANK[subj]).slice(0, Math.min(n, BANK[subj].length));
+  }
+  title = { bangla: 'বাংলা', english: 'ইংরেজি', gk: 'সাধারণ জ্ঞান', math: 'গণিত', mixed: 'সব বিষয় একত্রে (মিশ্র)' }[subj] + ' মডেল টেস্ট';
   // store the exact questions server-side in the signed token id map (kept in results staging)
   const examId = id();
   state._staging = state._staging || {};
-  state._staging[examId] = { studentId: s.id, title, subject, questions, created: Date.now() };
+  state._staging[examId] = { studentId: s.id, title, subject: subj, questions, created: Date.now() };
   save();
-  res.json({ title, subject, examId, questions: questions.map(q => ({ q: q.q, o: q.o })) });
+  res.json({ title, subject: subj, examId, questions: questions.map(q => ({ q: q.q, o: q.o })) });
 });
 app.post('/api/exams/submit', (req, res) => {
   const s = requireActive(req, res); if (!s) return;

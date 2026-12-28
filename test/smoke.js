@@ -42,6 +42,24 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('exam start 10 questions, no answers leaked', start.data.questions.length === 10 && start.data.questions.every(q => q.a === undefined));
   const submit = await call('/api/exams/submit', { examId: start.data.examId, answers: new Array(10).fill(0), negative: 0.25 }, su.data.token);
   check('submit gives result+analysis', submit.data.analysis.length === 10 && typeof submit.data.result.score === 'number');
+  const BANK = require('../questions');
+  check('each subject bank has 50+ unique questions', ['bangla', 'english', 'gk', 'math'].every(k =>
+    BANK[k].length >= 50 && new Set(BANK[k].map(q => q.q)).size === BANK[k].length &&
+    BANK[k].every(q => q.o.length === 4 && q.a >= 0 && q.a <= 3 && !!q.e)));
+  for (const subj of ['bangla', 'english', 'gk', 'math']) {
+    const s25 = await call('/api/exams/start', { subject: subj, count: 25 }, su.data.token);
+    const bankQs = new Set(BANK[subj].map(q => q.q));
+    check(`subject-wise ${subj}: 25 questions, all from ${subj} bank`,
+      s25.data.subject === subj && s25.data.questions.length === 25 &&
+      s25.data.questions.every(q => bankQs.has(q.q) && q.a === undefined));
+  }
+  const mixed25 = await call('/api/exams/start', { subject: 'mixed', count: 25 }, su.data.token);
+  const perBank = ['bangla', 'english', 'gk', 'math'].map(k =>
+    mixed25.data.questions.filter(q => BANK[k].some(b => b.q === q.q)).length);
+  check('mixed: 25 questions drawn from all 4 subjects',
+    mixed25.data.subject === 'mixed' && mixed25.data.questions.length === 25 && perBank.every(c => c >= 5));
+  const examsList = await call('/api/exams', null, su.data.token);
+  check('bank counts exposed for subject cards', examsList.data.banks && examsList.data.banks.mixed >= 200);
   const set = await call('/api/admin/exam-sets', { title: 'লাইভ টেস্ট ১', subject: 'gk', durationMin: 5, negative: 0, status: 'live',
     questions: [{ q: 'রাজধানী কোনটি?', o: ['ঢাকা', 'খুলনা', 'বরিশাল', 'রংপুর'], a: 0, e: 'ঢাকা।' }] }, setup.data.token);
   check('admin creates live set', set.status === 200);

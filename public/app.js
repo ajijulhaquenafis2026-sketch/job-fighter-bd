@@ -71,8 +71,8 @@ async function viewHome() {
   try { me = (await api('/api/me')).student; localStorage.setItem('jf_student', JSON.stringify(me)); } catch { return viewLogin(); }
   const st = me.status;
   const statusText = { active: 'সক্রিয় ✅', pending: 'পেন্ডিং ⏳ অ্যাডমিনের অনুমোদনের অপেক্ষায়', rejected: 'বাতিল ❌', expired: 'মেয়াদ শেষ ❌' }[st];
-  let live = [], results = [];
-  if (st === 'active') { try { const d = await api('/api/exams'); live = d.live; results = d.results; } catch {} }
+  let live = [], results = [], banks = {};
+  if (st === 'active') { try { const d = await api('/api/exams'); live = d.live; results = d.results; banks = d.banks || {}; } catch {} }
   app.innerHTML = `${header()}<div class="card">
     <p>অবস্থা: <span class="badge ${st}">${statusText}</span>
     ${me.expiry ? `<br><span class="muted">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</span>` : ''}</p>
@@ -81,10 +81,17 @@ async function viewHome() {
     <button class="ghost" id="logout">সাইন আউট</button></div>
     ${st !== 'active' ? `<div class="card"><p>${st === 'expired' || st === 'rejected' ? 'আবার ১০০ টাকা পাঠিয়ে নতুন TrxID দিয়ে রিকোয়েস্ট করো।' : 'অ্যাডমিন অ্যাকসেপ্ট করলেই পরীক্ষা চালু হবে।'}</p>
       <button id="renew">${st === 'pending' ? 'অবস্থা আবার চেক করো' : 'নবায়ন / নতুন রিকোয়েস্ট'}</button></div>` : `
-    <div class="card"><h3>মডেল টেস্ট দাও</h3>
-      <label>বিষয়</label><select id="subject"><option value="mixed">মিশ্র</option><option value="bangla">বাংলা</option>
-      <option value="english">English</option><option value="gk">সাধারণ জ্ঞান</option><option value="math">গণিত</option></select>
-      <label>প্রশ্ন সংখ্যা</label><select id="count"><option>10</option><option>15</option><option>25</option></select>
+    <div class="card"><h3>📝 মডেল টেস্ট দাও</h3>
+      <p class="muted">বিষয় বেছে নাও — প্রতিটা বিষয়ে আলাদা আলাদা পরীক্ষা দিতে পারো, আবার সব বিষয় একত্রেও দিতে পারো।</p>
+      <div class="subjects">
+        ${[['bangla','📖','বাংলা'],['english','🔤','ইংরেজি'],['gk','🌍','সাধারণ জ্ঞান'],['math','➗','গণিত']]
+          .map(([k, icon, label]) => `<button class="subj-card" data-subject="${k}"><span class="subj-icon">${icon}</span>${label}
+            ${banks[k] ? `<span class="subj-bank">${bn(banks[k])}টি প্রশ্নের ব্যাংক</span>` : ''}</button>`).join('')}
+        <button class="subj-card mixed" data-subject="mixed"><span class="subj-icon">🎯</span>সব বিষয় একত্রে (মিশ্র)
+          <span class="subj-bank">বাংলা + ইংরেজি + সাধারণ জ্ঞান + গণিত${banks.mixed ? ` • মোট ${bn(banks.mixed)}টি প্রশ্ন` : ''}</span></button>
+      </div>
+      <label>প্রশ্ন সংখ্যা</label>
+      <div class="count-row">${[10, 15, 25].map(n => `<button class="count-btn" data-count="${n}">${bn(n)}টি</button>`).join('')}</div>
       <label><input type="checkbox" id="timer" style="width:auto"> টাইমার (প্রশ্নপ্রতি ১ মিনিট)</label>
       <label><input type="checkbox" id="neg" style="width:auto"> নেগেটিভ মার্কিং (ভুলে −০.২৫)</label>
       <button id="start">পরীক্ষা শুরু করো</button><div id="m"></div></div>
@@ -97,11 +104,24 @@ async function viewHome() {
   $('#profileBtn').onclick = viewProfile;
   const renew = $('#renew'); if (renew) renew.onclick = () => st === 'pending' ? viewHome() : viewSignup();
   const start = $('#start');
-  if (start) start.onclick = async () => {
-    try { const d = await api('/api/exams/start', { body: { subject: $('#subject').value, count: Number($('#count').value) } });
-      runExam(d, $('#timer').checked ? d.questions.length * 60 : 0, $('#neg').checked ? 0.25 : 0);
-    } catch (e) { msg('#m', e.message); }
-  };
+  if (start) {
+    let selSubject = 'mixed', selCount = 10;
+    const subjNames = { bangla: 'বাংলা', english: 'ইংরেজি', gk: 'সাধারণ জ্ঞান', math: 'গণিত', mixed: 'সব বিষয় একত্রে (মিশ্র)' };
+    const paint = () => {
+      document.querySelectorAll('[data-subject]').forEach(b => b.classList.toggle('sel', b.dataset.subject === selSubject));
+      document.querySelectorAll('[data-count]').forEach(b => b.classList.toggle('sel', Number(b.dataset.count) === selCount));
+      start.textContent = `${subjNames[selSubject]} পরীক্ষা শুরু করো (${bn(selCount)} প্রশ্ন) →`;
+    };
+    document.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => { selSubject = b.dataset.subject; paint(); });
+    document.querySelectorAll('[data-count]').forEach(b => b.onclick = () => { selCount = Number(b.dataset.count); paint(); });
+    paint();
+    start.onclick = async () => {
+      start.disabled = true;
+      try { const d = await api('/api/exams/start', { body: { subject: selSubject, count: selCount } });
+        runExam(d, $('#timer').checked ? d.questions.length * 60 : 0, $('#neg').checked ? 0.25 : 0);
+      } catch (e) { start.disabled = false; msg('#m', e.message); }
+    };
+  }
   document.querySelectorAll('[data-set]').forEach(b => b.onclick = async () => {
     const d = await api('/api/exams/start', { body: { setId: b.dataset.set } });
     runExam(d, (d.durationMin || d.questions.length) * 60, d.negative || 0);
@@ -250,7 +270,7 @@ function setForm(set) {
   const qsText = set ? set.questions.map(q => [q.q, ...q.o, q.a + 1, q.e || ''].join('\n')).join('\n---\n') : '';
   $('#setForm').innerHTML = `<h3>${set ? 'পরীক্ষা এডিট' : 'নতুন পরীক্ষা'}</h3>
     <label>পরীক্ষার নাম</label><input id="sTitle" value="${esc(set?.title || '')}" placeholder="যেমন: NSI লাইভ টেস্ট ১">
-    <label>বিষয়</label><select id="sSubject">${[['mixed','মিশ্র'],['bangla','বাংলা'],['english','English'],['gk','সাধারণ জ্ঞান'],['math','গণিত']]
+    <label>বিষয়</label><select id="sSubject">${[['mixed','সব বিষয় একত্রে (মিশ্র)'],['bangla','বাংলা'],['english','ইংরেজি'],['gk','সাধারণ জ্ঞান'],['math','গণিত']]
       .map(([v, l]) => `<option value="${v}" ${set?.subject === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="row"><div><label>সময় (মিনিট)</label><input id="sDur" type="number" value="${set?.durationMin || 25}"></div>
     <div><label>নেগেটিভ মার্কিং</label><input id="sNeg" type="number" step="0.25" value="${set?.negative || 0}"></div></div>
