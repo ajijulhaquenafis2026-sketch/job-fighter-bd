@@ -15,8 +15,9 @@ const PAY_NUMBER = process.env.PAY_NUMBER || '01760655353';
 const PRICE = 100, DAYS = 30;
 const DATA_FILE = path.join(__dirname, 'data.json');
 
-let state = { admin: null, students: [], payments: [], examSets: [], results: [] };
+let state = { admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {} };
 let pool = null;
+let txClient = null; // request-scoped Postgres client holding the advisory lock
 // Credential snapshot taken at load/reload time. save() uses it to guarantee a
 // profile/payment/status/exam write can never wipe or alter a PIN/password
 // hash: a hash may only change when credVersion was explicitly bumped
@@ -27,7 +28,8 @@ const mergedAwayIds = new Set(); // duplicate student ids merged into a primary
 async function initDb() {
   if (process.env.DATABASE_URL) {
     const { Pool } = require('pg');
-    pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+    pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false },
+      max: 5, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000 });
     await pool.query(`CREATE TABLE IF NOT EXISTS jf_state (id int PRIMARY KEY, data jsonb NOT NULL)`);
     const r = await pool.query('SELECT data FROM jf_state WHERE id=1');
     if (r.rows[0]) state = Object.assign(state, r.rows[0].data);
@@ -44,7 +46,7 @@ async function initDb() {
 // froze after the response, e.g. an admin approval reverting to pending.)
 async function save() {
   preserveCredentials(); // never let a non-credential write alter a hash/record
-  if (pool) await pool.query('INSERT INTO jf_state(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=$1', [JSON.stringify(state)]);
+  if (pool) await (txClient || pool).query('INSERT INTO jf_state(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=$1', [JSON.stringify(state)]);
   else fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2));
   snapshotCredentials();
   mergedAwayIds.clear();
@@ -58,8 +60,8 @@ async function save() {
 // correct PIN suddenly being rejected.
 async function reloadState() {
   if (!pool) return false;
-  const r = await pool.query('SELECT data FROM jf_state WHERE id=1');
-  if (r.rows[0]) state = Object.assign({ admin: null, students: [], payments: [], examSets: [], results: [] }, r.rows[0].data);
+  const r = await (txClient || pool).query('SELECT data FROM jf_state WHERE id=1');
+  if (r.rows[0]) state = Object.assign({ admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {} }, r.rows[0].data);
   snapshotCredentials();
   return mergeDuplicateStudents();
 }
@@ -144,12 +146,19 @@ function auth(req, role) {
 // 880…, spaces/dashes, or Bengali digits (০১৭…). All must match the stored
 // canonical 01XXXXXXXXX number, otherwise sign-in fails with "নম্বর বা PIN ভুল"
 // even though the number is right. PINs stay strings so leading zeros survive.
-const bnDigits = s => String(s ?? '').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+const bnDigits = s => String(s ?? '')
+  .replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d))
+  .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); // Arabic-Indic digits too
 function normPhone(p) {
-  let d = bnDigits(p).replace(/[\s\-()]/g, '');
-  if (d.startsWith('+880')) d = '0' + d.slice(4);
-  else if (d.startsWith('00880')) d = '0' + d.slice(5);
-  else if (/^8801[3-9]\d{8}$/.test(d)) d = '0' + d.slice(3);
+  // Keep digits only (drops spaces, dashes, dots, parentheses, zero-width
+  // marks, leading +), then strip the country code in every form people
+  // actually type it: 8801…, 88001… (country + trunk zero), 008801…,
+  // 0088001… — all must canonicalize to the same 01XXXXXXXXX, otherwise
+  // the same person looks like two different numbers and duplicate
+  // accounts survive the merge.
+  let d = bnDigits(p).replace(/\D/g, '');
+  if (d.startsWith('00880')) d = d.slice(2);
+  if (/^8800?1[3-9]\d{8}$/.test(d)) d = '0' + d.replace(/^8800?/, '');
   return d;
 }
 const normPin = p => bnDigits(p).replace(/\s/g, '');
@@ -177,7 +186,7 @@ function examAccess(s) {
 }
 function pubStudent(s) {
   const access = examAccess(s);
-  return { id: s.id, name: s.name, phone: s.phone, photo: s.photo || '', status: studentStatus(s),
+  return { id: s.id, name: s.name, phone: phoneOk(s.phone) ? normPhone(s.phone) : s.phone, photo: s.photo || '', status: studentStatus(s),
     expiry: s.expiry || null, created: s.created,
     plan: access.plan, premium: access.premium, freeUsed: access.freeUsed,
     freeLimit: access.freeLimit, freeRemaining: access.freeRemaining };
@@ -226,8 +235,12 @@ function mergeDuplicateStudents() {
     if (!primary.name) { const w = list.find(s => s.name); if (w) primary.name = w.name; }
     const created = list.map(s => s.created).filter(Boolean).sort();
     if (created.length) primary.created = created[0];
+    state.mergedInto = state.mergedInto || {};
     for (const o of others) {
       mergedAwayIds.add(o.id);
+      state.mergedInto[o.id] = primary.id; // old sessions for the duplicate resolve to the merged account
+      for (const k of Object.keys(state.mergedInto))
+        if (state.mergedInto[k] === o.id) state.mergedInto[k] = primary.id;
       for (const p of state.payments) if (p.studentId === o.id) p.studentId = primary.id;
       for (const r of state.results) if (r.studentId === o.id) r.studentId = primary.id;
       if (state._staging) for (const k of Object.keys(state._staging))
@@ -241,9 +254,16 @@ function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
-// Serialize API requests within this instance: state is one JSON blob, so
-// two interleaved requests (reload → modify → save) could otherwise let the
-// later save overwrite the earlier one's account/hash/payment changes.
+// Serialize API requests within this instance AND across serverless
+// instances: state is one JSON blob, so two interleaved requests
+// (reload → modify → save) could otherwise let the later save overwrite
+// the earlier one's account/hash/payment changes — or resurrect a merged
+// duplicate. The in-process queue alone cannot stop that on Vercel, where
+// concurrent requests land on different instances, so each API request
+// also runs inside a Postgres transaction holding an advisory lock:
+// reload, duplicate check, mutation and save are atomic with respect to
+// every other instance, and the transaction commits BEFORE the response
+// is sent (a commit failure answers 503, never a false success).
 // Reload failure aborts with 503 instead of writing stale state back.
 let apiQueue = Promise.resolve();
 app.use('/api', (req, res, next) => {
@@ -253,11 +273,41 @@ app.use('/api', (req, res, next) => {
   prev.then(async () => {
     res.on('finish', release);
     res.on('close', release);
+    let client = null, txDone = false;
+    const finishTx = async (commit = true) => {
+      if (!client || txDone) return;
+      txDone = true;
+      try { await client.query(commit ? 'COMMIT' : 'ROLLBACK'); }
+      finally { if (txClient === client) txClient = null; client.release(); }
+    };
     try {
+      if (pool) {
+        client = await pool.connect();
+        txClient = client;
+        await client.query('BEGIN');
+        await client.query("SET LOCAL lock_timeout = '15s'");
+        await client.query("SET LOCAL idle_in_transaction_session_timeout = '30s'");
+        await client.query('SELECT pg_advisory_xact_lock(727272001)');
+      }
       if (await reloadState()) await save(); // persist duplicate merge once
     } catch (e) {
       console.error('state reload error', e.message);
+      try { await finishTx(false); } catch {}
       return res.status(503).json({ error: 'সার্ভার সাময়িকভাবে সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করো — তোমার অ্যাকাউন্ট ও PIN ঠিক আছে।', code: 'STATE_RELOAD_FAILED' });
+    }
+    if (client) {
+      // Commit before the response leaves; if the client disconnects
+      // first, roll back so no half-applied write survives.
+      res.on('close', () => { if (!res.writableFinished) finishTx(false).catch(() => {}); });
+      const origJson = res.json.bind(res);
+      res.json = body => {
+        finishTx(true).then(() => origJson(body)).catch(e => {
+          console.error('state commit error', e.message);
+          if (!res.headersSent) { res.statusCode = 503;
+            origJson({ error: 'সার্ভার সাময়িকভাবে সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করো — তোমার অ্যাকাউন্ট ও PIN ঠিক আছে।', code: 'STATE_COMMIT_FAILED' }); }
+        });
+        return res;
+      };
     }
     next();
   }).catch(e => { release(); next(e); });
@@ -296,7 +346,7 @@ const wrap = fn => (req, res) => fn(req, res).catch(e => res.status(500).json({ 
 // the record's credVersion, which invalidates every older token. Tokens
 // issued before this field existed have no cv and count as version 0, so
 // existing sessions keep working until a reset actually happens.
-const needStudent = (req, res) => { const a = auth(req, 'student'); if (!a) { res.status(401).json({ error: 'আবার সাইন ইন করো', code: 'SESSION_INVALID' }); return null; } const s = state.students.find(x => x.id === a.id); if (!s) { res.status(401).json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি', code: 'ACCOUNT_NOT_FOUND' }); return null; } if ((a.cv || 0) !== (s.credVersion || 0)) { res.status(401).json({ error: 'PIN বদলানো হয়েছে। নতুন PIN দিয়ে আবার সাইন ইন করো।', code: 'SESSION_INVALIDATED' }); return null; } return s; };
+const needStudent = (req, res) => { const a = auth(req, 'student'); if (!a) { res.status(401).json({ error: 'আবার সাইন ইন করো', code: 'SESSION_INVALID' }); return null; } const sid = (state.mergedInto || {})[a.id] || a.id; const s = state.students.find(x => x.id === sid); if (!s) { res.status(401).json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি', code: 'ACCOUNT_NOT_FOUND' }); return null; } if ((a.cv || 0) !== (s.credVersion || 0)) { res.status(401).json({ error: 'PIN বদলানো হয়েছে। নতুন PIN দিয়ে আবার সাইন ইন করো।', code: 'SESSION_INVALIDATED' }); return null; } return s; };
 // Every authenticated admin endpoint goes through needAdmin. A valid
 // STUDENT token gets 403 (never admin data); no/invalid token gets 401.
 // (Setup/recovery are the only unauthenticated admin routes, guarded by
@@ -323,9 +373,11 @@ app.post('/api/free-signup', wrap(async (req, res) => {
   if (existing)
     return res.json({ ok: true, existing: true, token: token({ role: 'student', id: existing.id, cv: existing.credVersion || 0 }, sessionDays(req)),
       student: pubStudent(existing), message: 'এই নম্বরে আগেই অ্যাকাউন্ট ছিল — সাইন ইন হয়ে গেছো ✅' });
-  const s = { id: id(), name, phone, pinHash: hash(pin), altPinHashes: [], credVersion: 0,
+  let s = { id: id(), name, phone, pinHash: hash(pin), altPinHashes: [], credVersion: 0,
     photo: '', status: 'free', freeUsed: 0, expiry: null, created: new Date().toISOString() };
   state.students.push(s);
+  mergeDuplicateStudents(); // belt-and-braces: one record per number, always
+  s = findStudentByPhone(phone) || s;
   await save();
   res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: 0 }, sessionDays(req)), student: pubStudent(s),
     message: `ফ্রি অ্যাকাউন্ট খোলা হয়েছে ✅ ${FREE_EXAM_LIMIT}টি পরীক্ষা ফ্রিতে দিতে পারবে।` });
@@ -349,6 +401,8 @@ app.post('/api/signup', wrap(async (req, res) => {
   if (!s) { s = { id: id(), name, phone, pinHash: hash(pin), altPinHashes: [], credVersion: 0, photo: '', status: 'pending', freeUsed: 0, expiry: null, created: new Date().toISOString() }; state.students.push(s); }
   s.name = name; s.phone = phone; if (studentStatus(s) !== 'active') s.status = 'pending'; // never demote an active (paid) student
   state.payments.push({ id: id(), studentId: s.id, method, sender, trxid: String(trxid).trim(), amount: PRICE, status: 'pending', created: new Date().toISOString() });
+  mergeDuplicateStudents(); // belt-and-braces: one record per number, payments remapped
+  s = findStudentByPhone(phone) || s;
   await save();
   res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: s.credVersion || 0 }, sessionDays(req)), student: pubStudent(s), message: 'রিকোয়েস্ট পেন্ডিং আছে। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই পরীক্ষা দিতে পারবে।' });
 }));
@@ -607,9 +661,16 @@ app.post('/api/admin/profile-photo', async (req, res) => {
   await save();
   res.json({ ok: true, photo: state.admin.photo });
 });
-app.get('/api/admin/dashboard', (req, res) => {
+app.get('/api/admin/dashboard', wrap(async (req, res) => {
   if (!needAdmin(req, res)) return;
-  const students = state.students.map(pubStudent);
+  if (mergeDuplicateStudents()) await save(); // admin list never shows one number twice
+  const seenPhones = new Set();
+  const students = state.students.map(pubStudent).filter(s => {
+    const p = normPhone(s.phone);
+    if (!phoneOk(p)) return true;
+    if (seenPhones.has(p)) return false;
+    seenPhones.add(p); return true;
+  });
   const payments = state.payments.slice().reverse().map(p => ({ ...p, student: pubStudent(state.students.find(s => s.id === p.studentId) || { name: '?', phone: '?' }) }));
   const approved = state.payments.filter(p => p.status === 'approved');
   const month = new Date().toISOString().slice(0, 7);
@@ -629,7 +690,7 @@ app.get('/api/admin/dashboard', (req, res) => {
     students, payments, leaderboard: weeklyLeaderboard(),
     examSets: state.examSets.map(e => ({ ...e, count: e.questions.length })),
   });
-});
+}));
 app.post('/api/admin/review', async (req, res) => {
   if (!needAdmin(req, res)) return;
   const p = state.payments.find(x => x.id === req.body.paymentId);

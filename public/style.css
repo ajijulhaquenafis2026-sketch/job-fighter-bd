@@ -371,3 +371,10 @@ body.login-mode main#app{max-width:480px;padding:0}
 }
 
 .remember-row{display:flex;align-items:center;gap:8px;margin:12px 2px;font-size:14px;cursor:pointer}.remember-row input{width:20px;height:20px;accent-color:#0d7a3e;flex:none}
+
+/* Weekly live-quiz notice: attractive text only (no banner/image) */
+.live-quiz-notice{margin:14px auto 16px;max-width:560px;text-align:center;font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-size:clamp(20px,5.6vw,27px);font-weight:700;line-height:1.45;letter-spacing:.1px;color:#0d5c2e;text-wrap:balance}
+.live-quiz-notice strong{font-weight:800;background:linear-gradient(90deg,#c8102e,#ff7a00 55%,#b77900);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#c8102e}
+.live-quiz-notice::after{content:"";display:block;width:92px;height:4px;margin:10px auto 0;border-radius:99px;background:linear-gradient(90deg,#006a4e,#f42a41,#ff9500)}
+.lqn-login{padding:0 18px}
+.student-home .live-quiz-notice{margin-top:6px}

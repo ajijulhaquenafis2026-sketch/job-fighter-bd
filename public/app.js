@@ -105,6 +105,9 @@ function hero() {
 }
 
 
+// ---------- weekly live-quiz notice (shown on login + student home) ----------
+const liveQuizNoticeHTML = (extraClass = '') => `<p class="live-quiz-notice ${extraClass}" role="note">📢 প্রতি সপ্তাহে <strong>শুক্রবার রাত ৮টায়</strong> লাইভ কুইজ — <strong>৩ জন বিজয়ী</strong> পাবেন <strong>মোবাইল রিচার্জ!</strong></p>`;
+
 // ---------- WhatsApp support (যেকোনো সহযোগিতার জন্য) ----------
 const WA_NUMBER = '01867456666';
 const WA_LINK = 'https://wa.me/8801867456666';
@@ -236,6 +239,7 @@ function viewLogin(loginMsg) {
       <div class="sl-pill">— সরকারি চাকরির প্রস্তুতি —</div>
       <p class="sl-sub">প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>
     </header>
+    ${liveQuizNoticeHTML('lqn-login')}
     <div class="sl-card">
       <div class="sl-field">
         <span class="sl-field-icon">${PHONE_SVG}</span>
@@ -418,6 +422,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
           Premium সক্রিয় — আনলিমিটেড পরীক্ষা${me.expiry ? ` • মেয়াদ ${new Date(me.expiry).toLocaleDateString('bn-BD')}` : ''}</div>`
       : `<button class="sh-premium-banner home-anim" style="--d:.06s" id="premiumCorner">
           <span aria-hidden="true">👑</span> ${premiumOffer}</button>`}
+    ${liveQuizNoticeHTML('home-anim')}
     <section class="sh-status home-anim" style="--d:.12s">
       <div class="sh-status-main">
         <p class="sh-status-line">অবস্থা: <span class="sh-status-pill ${st}">${statusLabel}</span></p>
