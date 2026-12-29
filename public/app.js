@@ -313,7 +313,40 @@ function viewSignup() { document.body.classList.remove('login-mode');
   };
 }
 
-// ---------- student home ----------
+// ---------- student home (sample-2 scenic design) ----------
+// Scenic sky header + Shaheed Minar + Bangladesh flag (inline SVG, no
+// external images), Premium banner, status card with progress ring,
+// colorful subject tiles, red mixed button, podium leaderboard.
+// All data/actions are the existing ones; only the presentation changed.
+function homeSkySVG() {
+  return `<svg class="sh-sky" viewBox="0 0 430 150" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="shSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#7ecbf2"/><stop offset=".6" stop-color="#c9ecfd"/><stop offset="1" stop-color="#eef9ff"/>
+      </linearGradient>
+      <linearGradient id="shMinar" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#a7b6bf"/><stop offset=".5" stop-color="#eef4f7"/><stop offset="1" stop-color="#93a5af"/>
+      </linearGradient>
+    </defs>
+    <rect width="430" height="150" fill="url(#shSky)"/>
+    <circle cx="382" cy="34" r="26" fill="#ffd21f" opacity=".9"/>
+    <g fill="#ffffff" opacity=".92">
+      <ellipse cx="196" cy="30" rx="34" ry="10"/><ellipse cx="218" cy="23" rx="22" ry="8"/>
+      <ellipse cx="96" cy="52" rx="26" ry="8" opacity=".75"/>
+    </g>
+    <g aria-label="Shaheed Minar" opacity=".95">
+      <path d="M286 150 L312 62 L330 150 Z" fill="url(#shMinar)"/>
+      <path d="M352 150 L366 62 L396 150 Z" fill="url(#shMinar)"/>
+      <path d="M326 150 L340 26 L354 150 Z" fill="url(#shMinar)"/>
+      <circle cx="340" cy="96" r="10" fill="#f42a41"/>
+    </g>
+    <g aria-label="Bangladesh flag">
+      <rect x="384" y="12" width="3.5" height="92" fill="#37474f"/>
+      <path d="M388 14 q20 -7 38 1 v28 q-18 -8 -38 -1 Z" fill="#006a4e"/>
+      <circle cx="405" cy="28" r="9" fill="#f42a41"/>
+    </g>
+  </svg>`;
+}
 async function viewHome() { document.body.classList.remove('login-mode');
   try { me = (await api('/api/me')).student; localStorage.setItem('jf_student', JSON.stringify(me)); }
   catch (e) {
@@ -323,51 +356,106 @@ async function viewHome() { document.body.classList.remove('login-mode');
   }
   const st = me.status;
   const premium = !!me.premium;
-  const freeRemaining = me.freeRemaining ?? (cfg.freeLimit || 3);
-  const statusText = { active: 'Premium সক্রিয় 👑', free: 'ফ্রি অ্যাকাউন্ট 🆓', pending: 'Premium রিকোয়েস্ট পেন্ডিং ⏳ অ্যাডমিনের অনুমোদনের অপেক্ষায়', rejected: 'ফ্রি অ্যাকাউন্ট 🆓', expired: 'Premium মেয়াদ শেষ ❌' }[st] || st;
+  const freeLimit = me.freeLimit || cfg.freeLimit || 3;
+  const freeRemaining = me.freeRemaining ?? freeLimit;
+  const freeUsed = me.freeUsed ?? Math.max(0, freeLimit - freeRemaining);
+  const statusLabel = { active: 'Premium সক্রিয় 👑', free: 'ফ্রি অ্যাকাউন্ট', pending: 'Premium রিকোয়েস্ট পেন্ডিং ⏳', rejected: 'ফ্রি অ্যাকাউন্ট', expired: 'Premium মেয়াদ শেষ ❌' }[st] || st;
   let live = [], results = [], banks = {}, board = null;
   const [examsRes, boardRes] = await Promise.allSettled([api('/api/exams'), api('/api/leaderboard')]);
   if (examsRes.status === 'fulfilled' && examsRes.value) { live = examsRes.value.live; results = examsRes.value.results; banks = examsRes.value.banks || {}; }
   if (boardRes.status === 'fulfilled') board = boardRes.value;
-  const premiumOffer = `Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিনের জন্য`;
-  app.innerHTML = `${header()}
-    <div class="premium-row">${premium
-      ? `<span class="premium-badge">👑 Premium${me.expiry ? ` • মেয়াদ ${new Date(me.expiry).toLocaleDateString('bn-BD')}` : ''}</span>`
-      : `<button class="premium-btn" id="premiumCorner">👑 ${premiumOffer}</button>`}</div>
-    <div class="card">
-    <p>অবস্থা: <span class="badge ${st}">${statusText}</span>
-    ${premium && me.expiry ? `<br><span class="muted">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</span>` : ''}
-    <br><b>${premium ? '👑 Premium: আনলিমিটেড পরীক্ষা দিতে পারবে' : `ফ্রি পরীক্ষা বাকি: ${bn(freeRemaining)}টি`}</b>
-    ${!premium ? `<span class="muted"> (মোট ${bn(me.freeLimit || cfg.freeLimit || 3)}টি ফ্রি পরীক্ষার মধ্যে ${bn(me.freeUsed || 0)}টি দেওয়া হয়েছে)</span>` : ''}</p>
-    ${st === 'pending' ? '<p class="muted">Premium রিকোয়েস্ট পেন্ডিং আছে — অ্যাডমিন অ্যাকসেপ্ট করলেই আনলিমিটেড চালু হবে। ততক্ষণ ফ্রি পরীক্ষা দিতে পারো।</p>' : ''}
-    <div class="row"><button class="ghost" id="statusBtn">আমার রিকোয়েস্টের অবস্থা</button>
-    <button class="ghost" id="profileBtn">প্রোফাইল এডিট</button></div>
-    <button class="ghost" id="logout">সাইন আউট</button>${installBtnHTML()}${waSupportHTML(true)}</div>
-    ${!premium && freeRemaining <= 0 ? `<div class="card center"><h3>🎯 তোমার ${bn(me.freeLimit || 3)}টি ফ্রি পরীক্ষা শেষ</h3>
-      <p>আরও পরীক্ষা দিতে Premium নাও — আনলিমিটেড সব পরীক্ষা, লাইভ টেস্টসহ।</p>
-      <button class="premium-btn big" id="premiumAfterLimit">👑 ${premiumOffer}</button></div>` : `
-    <div class="card"><h3>📝 মডেল টেস্ট দাও</h3>
-      <p class="muted">বিষয় বেছে নাও — প্রতিটা বিষয়ে আলাদা আলাদা পরীক্ষা দিতে পারো, আবার সব বিষয় একত্রেও দিতে পারো।</p>
-      <div class="subjects">
-        ${[['bangla','📖','বাংলা'],['english','🔤','ইংরেজি'],['gk','🌍','সাধারণ জ্ঞান'],['math','➗','গণিত']]
-          .map(([k, icon, label]) => `<button class="subj-card" data-subject="${k}"><span class="subj-icon">${icon}</span>${label}
-            ${banks[k] ? `<span class="subj-bank">${bn(banks[k])}টি প্রশ্নের ব্যাংক</span>` : ''}</button>`).join('')}
-        <button class="subj-card mixed" data-subject="mixed"><span class="subj-icon">🎯</span>সব বিষয় একত্রে (মিশ্র)
-          <span class="subj-bank">বাংলা + ইংরেজি + সাধারণ জ্ঞান + গণিত${banks.mixed ? ` • মোট ${bn(banks.mixed)}টি প্রশ্ন` : ''}</span></button>
+  const premiumOffer = `Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন`;
+  const exhausted = !premium && freeRemaining <= 0;
+  // Progress ring: share of the free exams already used (full = শেষ);
+  // Premium shows a full gold ring.
+  const ringPct = premium ? 100 : Math.min(100, Math.round(freeUsed / freeLimit * 100));
+  const ringC = 2 * Math.PI * 30;
+  const ring = `<div class="sh-ring${premium ? ' gold' : ''}" role="img"
+      aria-label="${premium ? 'Premium আনলিমিটেড' : `ফ্রি পরীক্ষা ${bn(freeUsed)}টির মধ্যে ${bn(freeLimit)}টি দেওয়া হয়েছে, বাকি ${bn(freeRemaining)}টি`}">
+    <svg viewBox="0 0 72 72"><circle class="sh-ring-track" cx="36" cy="36" r="30"/>
+    <circle class="sh-ring-bar" cx="36" cy="36" r="30" style="--ring-c:${ringC.toFixed(1)};--ring-off:${(ringC * (1 - ringPct / 100)).toFixed(1)}"/></svg>
+    <span class="sh-ring-text"><b>${premium ? '👑' : `${bn(freeUsed)}/${bn(freeLimit)}`}</b>
+    <small>${premium ? 'Premium' : (exhausted ? 'শেষ' : 'দেওয়া')}</small></span></div>`;
+  const subjects = [['bangla', '📖', 'বাংলা', 'green'], ['english', 'abc', 'ইংরেজি', 'blue'],
+    ['gk', '🌍', 'সাধারণ জ্ঞান', 'orange'], ['math', '➗', 'গণিত', 'purple']];
+  app.innerHTML = `<div class="student-home">
+    <header class="sh-header home-anim" style="--d:0s">
+      ${homeSkySVG()}
+      <img class="sh-logo" src="${LOGO}" alt="Job Fighter BD logo">
+      <div class="sh-head-main">
+        <h1 class="sh-title">Job Fighter <span>BD</span></h1>
+        <div class="sh-pill">সরকারি চাকরির প্রস্তুতি</div>
       </div>
-      <label>প্রশ্ন সংখ্যা</label>
-      <div class="count-row">${[10, 15, 25].map(n => `<button class="count-btn" data-count="${n}">${bn(n)}টি</button>`).join('')}</div>
-      <label><input type="checkbox" id="timer" style="width:auto"> টাইমার (প্রশ্নপ্রতি ১ মিনিট)</label>
-      <label><input type="checkbox" id="neg" style="width:auto"> নেগেটিভ মার্কিং (ভুলে −০.২৫)</label>
-      <button id="start">পরীক্ষা শুরু করো</button><div id="m"></div><div id="premiumPrompt"></div></div>
-    ${live.length ? `<div class="card"><h3>🔴 লাইভ টেস্ট ও বিশেষ পরীক্ষা ${premium ? '' : '<span class="badge pending">👑 Premium-only</span>'}</h3>
+      <div class="sh-student">
+        ${me.photo ? `<img class="sh-photo" src="${me.photo}" alt="">`
+          : `<span class="sh-photo sh-initial">${esc((me.name || '?').trim().charAt(0) || '?')}</span>`}
+        <span class="sh-student-name">${esc(me.name || '')}</span>
+      </div>
+    </header>
+    ${premium
+      ? `<div class="sh-premium-banner is-premium home-anim" style="--d:.06s"><span aria-hidden="true">👑</span>
+          Premium সক্রিয় — আনলিমিটেড পরীক্ষা${me.expiry ? ` • মেয়াদ ${new Date(me.expiry).toLocaleDateString('bn-BD')}` : ''}</div>`
+      : `<button class="sh-premium-banner home-anim" style="--d:.06s" id="premiumCorner">
+          <span aria-hidden="true">👑</span> ${premiumOffer}</button>`}
+    <section class="sh-status home-anim" style="--d:.12s">
+      <div class="sh-status-main">
+        <p class="sh-status-line">অবস্থা: <span class="sh-status-pill ${st}">${statusLabel}</span></p>
+        ${premium
+          ? `<p class="sh-status-big">আনলিমিটেড পরীক্ষা দিতে পারবে</p>
+             ${me.expiry ? `<p class="sh-status-sub">মেয়াদ শেষ: ${new Date(me.expiry).toLocaleDateString('bn-BD')}</p>` : ''}`
+          : `<p class="sh-status-big">ফ্রি পরীক্ষা বাকি: ${bn(freeRemaining)}টি</p>
+             <p class="sh-status-sub">${bn(freeLimit)}টির মধ্যে ${bn(freeUsed)}টি দেওয়া হয়েছে</p>`}
+        ${st === 'pending' ? '<p class="sh-status-sub">অ্যাডমিন অ্যাকসেপ্ট করলেই Premium আনলিমিটেড চালু হবে। ততক্ষণ ফ্রি পরীক্ষা দিতে পারো।</p>' : ''}
+      </div>
+      ${ring}
+    </section>
+    <h2 class="sh-section home-anim" style="--d:.18s">বিষয়ভিত্তিক পরীক্ষা <span class="sh-target" aria-hidden="true">🎯</span></h2>
+    <div class="sh-subjects home-anim" style="--d:.22s">
+      ${subjects.map(([k, icon, label, color]) => `<button class="sh-tile ${color}" data-subject="${k}">
+        <span class="sh-tile-icon">${icon}</span>
+        <span class="sh-tile-text"><b>${label}</b><small>১০/১৫/২৫ প্রশ্ন${banks[k] ? ` • ${bn(banks[k])}টি ব্যাংক` : ''}</small></span>
+        <span class="sh-tile-check" aria-hidden="true">✓</span></button>`).join('')}
+    </div>
+    <button class="sh-mixed home-anim" style="--d:.28s" data-subject="mixed">
+      <span aria-hidden="true">🎯</span> মিশ্র / সব একত্রে <span class="sh-mixed-chev" aria-hidden="true">›</span></button>
+    ${exhausted ? `<section class="sh-card center home-anim" style="--d:.32s">
+        <h3>🎯 তোমার ${bn(freeLimit)}টি ফ্রি পরীক্ষা শেষ</h3>
+        <p>আরও পরীক্ষা দিতে Premium নাও — আনলিমিটেড সব পরীক্ষা, লাইভ টেস্টসহ।</p>
+        <button class="premium-btn big" id="premiumAfterLimit">👑 ${premiumOffer}</button></section>`
+      : `<section class="sh-card sh-exam-opts home-anim" style="--d:.32s">
+        <label class="sh-opt-label">প্রশ্ন সংখ্যা</label>
+        <div class="count-row">${[10, 15, 25].map(n => `<button class="count-btn" data-count="${n}">${bn(n)}টি</button>`).join('')}</div>
+        <div class="sh-checks">
+          <label><input type="checkbox" id="timer"> টাইমার (প্রশ্নপ্রতি ১ মিনিট)</label>
+          <label><input type="checkbox" id="neg"> নেগেটিভ মার্কিং (ভুলে −০.২৫)</label>
+        </div>
+        <button id="start">পরীক্ষা শুরু করো</button><div id="m"></div><div id="premiumPrompt"></div>
+      </section>`}
+    ${live.length ? `<section class="sh-card home-anim" style="--d:.36s"><h3>🔴 লাইভ টেস্ট ও বিশেষ পরীক্ষা ${premium ? '' : '<span class="badge pending">👑 Premium-only</span>'}</h3>
       ${premium ? '' : '<p class="muted">লাইভ টেস্ট শুধু Premium শিক্ষার্থীদের জন্য।</p>'}
       ${live.map(e => `<p><b>${esc(e.title)}</b> — ${bn(e.count)} প্রশ্ন ${premium
         ? `<button class="small" data-set="${e.id}">শুরু করো</button>`
-        : `<button class="small ghost" data-premium-lock="1">🔒 Premium নাও</button>`}</p>`).join('')}</div>` : ''}
-    ${results.length ? `<div class="card"><h3>আমার ফলাফল</h3><table>${results.map(r =>
-      `<tr><td>${esc(r.title)}</td><td>${bn(r.score)}/${bn(r.total)}</td><td>${new Date(r.created).toLocaleDateString('bn-BD')}</td></tr>`).join('')}</table></div>` : ''}`}`;
-  if (board) app.innerHTML += leaderboardHTML(board);
+        : `<button class="small ghost" data-premium-lock="1">🔒 Premium নাও</button>`}</p>`).join('')}</section>` : ''}
+    <div id="homeBoard"></div>
+    ${results.length ? `<section class="sh-card home-anim" style="--d:.44s"><h3>আমার ফলাফল</h3><table>${results.map(r =>
+      `<tr><td>${esc(r.title)}</td><td>${bn(r.score)}/${bn(r.total)}</td><td>${new Date(r.created).toLocaleDateString('bn-BD')}</td></tr>`).join('')}</table></section>` : ''}
+    <div class="sh-two home-anim" style="--d:.48s">
+      <button class="sh-outline" id="statusBtn">আমার রিকোয়েস্টের অবস্থা</button>
+      <button class="sh-outline" id="profileBtn">প্রোফাইল এডিট</button>
+    </div>
+    <a class="sh-wa home-anim" style="--d:.52s" href="${WA_LINK}" target="_blank" rel="noopener">
+      <span class="sh-wa-icon">${WA_SVG}</span>
+      <span class="sh-wa-text"><b>যেকোনো সহযোগিতার জন্য WhatsApp</b><span>${WA_NUMBER}</span></span>
+      <span class="sh-wa-chev" aria-hidden="true">›</span></a>
+    <button class="sh-signout home-anim" style="--d:.56s" id="logout">সাইন আউট</button>
+    ${installBtnHTML()}
+    <footer class="sh-footer home-anim" style="--d:.6s">
+      <p class="sh-slogan">তোমার স্বপ্ন আমাদের সমর্থন</p>
+      <p>© 2026 Job Fighter BD</p>
+      <p>প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>
+    </footer>
+  </div>`;
+  if (board) $('#homeBoard').innerHTML = leaderboardHTML(board);
   bindInstall();
   $('#logout').onclick = () => { sToken = ''; me = null; localStorage.removeItem('jf_stoken'); localStorage.removeItem('jf_student'); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
@@ -376,17 +464,20 @@ async function viewHome() { document.body.classList.remove('login-mode');
   const premiumAfterLimit = $('#premiumAfterLimit'); if (premiumAfterLimit) premiumAfterLimit.onclick = viewSignup;
   document.querySelectorAll('[data-premium-lock]').forEach(b => b.onclick = viewSignup);
   const start = $('#start');
+  let selSubject = 'mixed', selCount = 10;
+  const subjNames = { bangla: 'বাংলা', english: 'ইংরেজি', gk: 'সাধারণ জ্ঞান', math: 'গণিত', mixed: 'সব বিষয় একত্রে (মিশ্র)' };
+  const paint = () => {
+    document.querySelectorAll('[data-subject]').forEach(b => {
+      b.classList.toggle('sel', b.dataset.subject === selSubject);
+      b.setAttribute('aria-pressed', b.dataset.subject === selSubject ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-count]').forEach(b => b.classList.toggle('sel', Number(b.dataset.count) === selCount));
+    if (start) start.textContent = `${subjNames[selSubject]} পরীক্ষা শুরু করো (${bn(selCount)} প্রশ্ন) →`;
+  };
+  document.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => { selSubject = b.dataset.subject; paint(); });
+  document.querySelectorAll('[data-count]').forEach(b => b.onclick = () => { selCount = Number(b.dataset.count); paint(); });
+  paint();
   if (start) {
-    let selSubject = 'mixed', selCount = 10;
-    const subjNames = { bangla: 'বাংলা', english: 'ইংরেজি', gk: 'সাধারণ জ্ঞান', math: 'গণিত', mixed: 'সব বিষয় একত্রে (মিশ্র)' };
-    const paint = () => {
-      document.querySelectorAll('[data-subject]').forEach(b => b.classList.toggle('sel', b.dataset.subject === selSubject));
-      document.querySelectorAll('[data-count]').forEach(b => b.classList.toggle('sel', Number(b.dataset.count) === selCount));
-      start.textContent = `${subjNames[selSubject]} পরীক্ষা শুরু করো (${bn(selCount)} প্রশ্ন) →`;
-    };
-    document.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => { selSubject = b.dataset.subject; paint(); });
-    document.querySelectorAll('[data-count]').forEach(b => b.onclick = () => { selCount = Number(b.dataset.count); paint(); });
-    paint();
     start.onclick = () => withLoading(async () => {
       try { const d = await api('/api/exams/start', { body: { subject: selSubject, count: selCount } });
         if (d.student) { me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); }
@@ -447,12 +538,30 @@ function leaderboardHTML(board, adminView) {
     <td>${r.photo ? `<img class="lb-photo" src="${r.photo}" alt="">` : '<span class="lb-photo lb-initial">👤</span>'} <b>${esc(r.name)}</b>${!adminView && board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</td>
     <td><b>${bn(r.points)}</b> পয়েন্ট</td><td>${bn(r.exams)}টি পরীক্ষা</td><td>গড় ${bn(r.avg)}%</td></tr>`;
   const ownOutside = !adminView && board.me && !rows.some(r => r.rank === board.me.rank);
-  return `<div class="card lb-card"><h3>🏆 সাপ্তাহিক লিডারবোর্ড</h3>
+  if (adminView) {
+    return `<div class="card lb-card"><h3>🏆 সাপ্তাহিক লিডারবোর্ড</h3>
     <p class="muted">এই সপ্তাহ (${range}) • পয়েন্ট = সঠিক উত্তরের মোট নম্বর</p>
     ${rows.length ? `<div class="adm-table-wrap"><table class="lb-table"><tr><th>র‍্যাংক</th><th>শিক্ষার্থী</th><th>পয়েন্ট</th><th>পরীক্ষা</th><th>গড়</th></tr>
       ${rows.map(row).join('')}${ownOutside ? row(board.me) : ''}</table></div>`
       : '<p>এই সপ্তাহে এখনো কেউ পরীক্ষা দেয়নি। প্রথম পরীক্ষা দিয়ে লিডারবোর্ডে ওঠো! 🎯</p>'}
     ${!adminView && board.me ? `<p class="ok">তোমার র‍্যাংক: <b>${bn(board.me.rank)}</b> • পয়েন্ট: <b>${bn(board.me.points)}</b></p>` : ''}</div>`;
+  }
+  // Student home (sample-2): podium circles ২–১–৩, full list expandable.
+  const top3 = rows.slice(0, 3);
+  const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
+  const podium = podiumOrder.map(r => `<div class="sh-podium-item rank-${r.rank}${board.me && r.rank === board.me.rank ? ' me' : ''}">
+      <span class="sh-podium-circle">${r.photo ? `<img src="${r.photo}" alt="">` : bn(r.rank)}</span>
+      <b>${esc(r.name)}${board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</b>
+      <small>${bn(r.points)} পয়েন্ট</small></div>`).join('');
+  return `<section class="sh-card sh-board home-anim" style="--d:.4s">
+    <div class="sh-board-head"><h3>🏆 সাপ্তাহিক লিডারবোর্ড</h3><span>এই সপ্তাহ</span></div>
+    <p class="muted sh-board-range">${range} • পয়েন্ট = সঠিক উত্তরের মোট নম্বর</p>
+    ${rows.length ? `<div class="sh-podium">${podium}</div>
+      <details class="sh-board-details"><summary>সবার র‍্যাংক দেখো</summary>
+      <div class="adm-table-wrap"><table class="lb-table"><tr><th>র‍্যাংক</th><th>শিক্ষার্থী</th><th>পয়েন্ট</th><th>পরীক্ষা</th><th>গড়</th></tr>
+      ${rows.map(row).join('')}${ownOutside ? row(board.me) : ''}</table></div></details>`
+      : '<p>এই সপ্তাহে এখনো কেউ পরীক্ষা দেয়নি। প্রথম পরীক্ষা দিয়ে লিডারবোর্ডে ওঠো! 🎯</p>'}
+    ${board.me ? `<p class="ok">তোমার র‍্যাংক: <b>${bn(board.me.rank)}</b> • পয়েন্ট: <b>${bn(board.me.points)}</b></p>` : ''}</section>`;
 }
 
 // ---------- exam (5 per page, single submit) ----------

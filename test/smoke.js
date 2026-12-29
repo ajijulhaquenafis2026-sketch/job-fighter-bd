@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v5', 
+  check('manifest + theme-color match splash green, SW cache v6', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v5') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v6') && swText.includes('isCode'));
   const styleCss = await (await fetch(B + '/style.css')).text();
   check('branded loading overlay (logo ring + লোড হচ্ছে + aria + finally hide)', 
     appJs.includes('loadingOverlay') && appJs.includes('লোড হচ্ছে') &&
@@ -108,7 +108,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v5") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v6") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -331,6 +331,18 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="premiumCorner"') || appJs.includes('premiumCorner') &&
     appJs.includes('Premium Membership মাত্র') && appJs.includes('ফ্রি পরীক্ষা বাকি:') &&
     appJs.includes('premiumAfterLimit') && styleCss.includes('.premium-btn'));
+  check('student home sample-2 design (scenic header/Minar/flag/banner/ring/tiles/mixed/podium/wa/signout/footer, functions kept)',
+    ['student-home','sh-header','homeSkySVG','Shaheed Minar','Bangladesh flag','sh-logo','sh-student-name',
+     'sh-premium-banner','Premium Membership মাত্র','sh-status-pill','ফ্রি অ্যাকাউন্ট','ফ্রি পরীক্ষা বাকি:',
+     'sh-ring','বিষয়ভিত্তিক পরীক্ষা','sh-tile','data-subject="mixed"','মিশ্র / সব একত্রে',
+     'sh-podium','সাপ্তাহিক লিডারবোর্ড','আমার রিকোয়েস্টের অবস্থা','প্রোফাইল এডিট',
+     'যেকোনো সহযোগিতার জন্য WhatsApp','01867456666','সাইন আউট','তোমার স্বপ্ন আমাদের সমর্থন',
+     '© 2026 Job Fighter BD','id="timer"','id="neg"','data-count','premiumAfterLimit','data-premium-lock','installBtnHTML()']
+      .every(x => appJs.includes(x)) &&
+    ['.student-home','.sh-sky','.sh-premium-banner','@keyframes bannerShine','.sh-ring-bar','@keyframes ringFill',
+     '.sh-tile.green','.sh-tile.blue','.sh-tile.orange','.sh-tile.purple','.sh-mixed','.sh-podium-circle',
+     '.sh-wa','.sh-signout','@keyframes homeIn'].every(x => styleCss.includes(x)) &&
+    styleCss.includes('.home-anim,.sh-premium-banner::after,.sh-ring-bar{animation:none}'));
   const freeSu = await call('/api/free-signup', { name: 'ফ্রি শিক্ষার্থী', phone: '01612345678', pin: '2468' });
   check('free signup immediate sign-in, 3 free exams remaining',
     freeSu.status === 200 && freeSu.data.student.status === 'free' &&

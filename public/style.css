@@ -254,3 +254,115 @@ body.login-mode main#app{max-width:480px;padding:0}
 .premium-badge{display:inline-block;background:linear-gradient(90deg,#ffd21f,#ff9f1c);color:#4a2c00;border:2px solid #d62828;border-radius:99px;padding:8px 16px;font-weight:800}
 .badge.free{background:#e2f5e4;color:#0d5c2e}
 @media(max-width:480px){.premium-row{justify-content:stretch}.premium-btn{width:100%;font-size:15px}.premium-badge{width:100%;text-align:center}}
+
+/* ---------- Student home: sample-2 scenic design ---------- */
+.student-home{margin:-18px -14px -60px;padding:0 14px 34px;min-height:100dvh;
+  background:linear-gradient(180deg,#dff3fd 0,#f4fbf2 240px,#eef7ea 100%)}
+.home-anim{animation:homeIn .55s ease both;animation-delay:var(--d,0s)}
+@keyframes homeIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.sh-header{position:relative;display:flex;align-items:center;gap:12px;margin:0 -14px;padding:12px 16px 14px;overflow:hidden}
+.sh-sky{position:absolute;inset:0;width:100%;height:100%}
+.sh-logo{position:relative;z-index:1;width:76px;height:76px;flex:0 0 76px;border-radius:50%;object-fit:cover;background:#fff;border:3px solid #fff;box-shadow:0 6px 18px rgba(13,59,22,.3)}
+.sh-head-main{position:relative;z-index:1;min-width:0}
+.sh-title{margin:0;text-align:left;font-size:31px;line-height:1.08;color:#073d1c;text-shadow:0 1px 0 #fff,0 2px 10px rgba(255,255,255,.85);white-space:nowrap}
+.sh-title span{color:#d62828}
+.sh-pill{display:inline-block;margin-top:5px;background:linear-gradient(90deg,#0d6e34,#17a34c);color:#fff;font-weight:800;font-size:16px;line-height:1.3;padding:5px 18px;border-radius:99px;box-shadow:0 5px 14px rgba(13,122,62,.35);white-space:nowrap}
+.sh-student{position:relative;z-index:1;margin-left:auto;display:flex;flex-direction:column;align-items:center;gap:2px;max-width:104px}
+.sh-photo{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#fff;border:3px solid #fff;box-shadow:0 5px 14px rgba(13,59,22,.3)}
+.sh-initial{display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#0d5c2e;background:#e2f5e4}
+.sh-student-name{font-size:14px;font-weight:700;color:#123;text-shadow:0 1px 0 #fff;text-align:center;line-height:1.2;overflow-wrap:anywhere}
+.sh-premium-banner{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:4px 0 12px;padding:15px 14px;border:0;border-radius:16px;background:linear-gradient(90deg,#ff7a00,#ff9500 55%,#ff7a00);color:#fff;font-size:19px;font-weight:800;text-align:center;box-shadow:0 9px 22px rgba(255,122,0,.42);cursor:pointer}
+.sh-premium-banner::after{content:"";position:absolute;top:0;bottom:0;width:45%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-18deg);animation:bannerShine 3.4s ease-in-out infinite}
+@keyframes bannerShine{0%,55%{left:-60%}85%,100%{left:125%}}
+.sh-premium-banner.is-premium{cursor:default;background:linear-gradient(90deg,#b77900,#e6a817 55%,#b77900);box-shadow:0 9px 22px rgba(183,121,0,.4)}
+.sh-status{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid #e3efe4;border-radius:20px;padding:16px 18px;box-shadow:0 8px 24px rgba(13,59,22,.13)}
+.sh-status-main{flex:1;min-width:0}
+.sh-status-line{margin:0 0 6px;font-weight:700;color:#345}
+.sh-status-pill{display:inline-block;padding:2px 14px;border-radius:99px;background:#e3efff;color:#1756b8;font-weight:800}
+.sh-status-pill.active{background:#fff3cd;color:#7a5a00}
+.sh-status-pill.pending{background:#fff3cd;color:#7a5a00}
+.sh-status-pill.expired,.sh-status-pill.rejected{background:#ffe3e3;color:#8b0000}
+.sh-status-big{margin:0;font-size:21px;font-weight:800;color:#10251a}
+.sh-status-sub{margin:2px 0 0;color:#567;font-size:14px}
+.sh-ring{position:relative;flex:0 0 84px;width:84px;height:84px}
+.sh-ring svg{width:84px;height:84px;transform:rotate(-90deg)}
+.sh-ring-track{fill:none;stroke:#e2eee0;stroke-width:8}
+.sh-ring-bar{fill:none;stroke:#17a34c;stroke-width:8;stroke-linecap:round;stroke-dasharray:var(--ring-c);stroke-dashoffset:var(--ring-c);animation:ringFill 1.1s ease .25s forwards}
+.sh-ring.gold .sh-ring-bar{stroke:#e6a817}
+@keyframes ringFill{to{stroke-dashoffset:var(--ring-off)}}
+.sh-ring-text{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;color:#0d5c2e}
+.sh-ring-text b{font-size:20px}.sh-ring-text small{font-size:12px;font-weight:700;color:#567}
+.sh-section{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 10px;font-size:22px;color:#10251a}
+.sh-target{font-size:19px}
+.sh-subjects{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sh-tile{position:relative;display:flex;align-items:center;gap:11px;margin:0;padding:15px 13px;border:2px solid transparent;border-radius:18px;text-align:left;color:#10251a;box-shadow:0 6px 16px rgba(13,59,22,.10);transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+.sh-tile:active{transform:scale(.98)}
+.sh-tile-icon{flex:0 0 52px;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;color:#fff;box-shadow:0 5px 12px rgba(0,0,0,.22)}
+.sh-tile-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.sh-tile-text b{font-size:19px}.sh-tile-text small{font-size:12.5px;font-weight:600;color:#567}
+.sh-tile-check{position:absolute;top:8px;right:10px;width:22px;height:22px;border-radius:50%;background:#0d7a3e;color:#fff;font-size:14px;display:none;align-items:center;justify-content:center}
+.sh-tile.sel{border-color:#0d7a3e;box-shadow:0 8px 20px rgba(13,122,62,.3)}
+.sh-tile.sel .sh-tile-check{display:flex}
+.sh-tile.green{background:#e2f5e4}.sh-tile.green .sh-tile-icon{background:#1b8a43}
+.sh-tile.blue{background:#e3efff}.sh-tile.blue .sh-tile-icon{background:#2563eb;font-size:17px;font-weight:800}
+.sh-tile.orange{background:#ffedd5}.sh-tile.orange .sh-tile-icon{background:#f97316}
+.sh-tile.purple{background:#f0e6ff}.sh-tile.purple .sh-tile-icon{background:#7c3aed}
+.sh-mixed{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px 0 0;padding:16px;border:2px solid transparent;border-radius:16px;background:linear-gradient(90deg,#e01e26,#c8102e);color:#fff;font-size:21px;font-weight:800;box-shadow:0 9px 22px rgba(200,16,46,.35);transition:transform .15s ease,border-color .15s ease}
+.sh-mixed:active{transform:scale(.99)}
+.sh-mixed.sel{border-color:#ffd21f;box-shadow:0 0 0 3px rgba(255,210,31,.55),0 9px 22px rgba(200,16,46,.35)}
+.sh-mixed-chev{margin-left:auto;font-size:27px;line-height:1}
+.sh-card{background:#fff;border:1px solid #e3efe4;border-radius:20px;padding:18px;box-shadow:0 8px 24px rgba(13,59,22,.12);margin:14px 0 0}
+.sh-card h3{margin-top:0;color:#0d5c2e}
+.sh-opt-label{margin-top:0}
+.sh-checks{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:12px}
+.sh-checks label{display:inline-flex;align-items:center;gap:7px;margin:0;font-weight:600}
+.sh-checks input{width:auto}
+.sh-board-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sh-board-head h3{margin:0}
+.sh-board-head span{color:#567;font-weight:700;font-size:14px;white-space:nowrap}
+.sh-board-range{margin:4px 0 6px}
+.sh-podium{display:flex;align-items:flex-end;justify-content:center;gap:16px;padding:10px 0 4px;text-align:center}
+.sh-podium-item{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;max-width:31%}
+.sh-podium-item b{line-height:1.2;overflow-wrap:anywhere}
+.sh-podium-item small{color:#567;font-weight:600}
+.sh-podium-circle{width:66px;height:66px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:800;color:#fff;overflow:hidden;box-shadow:0 7px 16px rgba(0,0,0,.22)}
+.sh-podium-circle img{width:100%;height:100%;object-fit:cover}
+.sh-podium-item.rank-1 .sh-podium-circle{width:86px;height:86px;font-size:35px;background:linear-gradient(145deg,#ffd21f,#ff9f1c)}
+.sh-podium-item.rank-2 .sh-podium-circle{background:linear-gradient(145deg,#b8c4cc,#8d9aa5)}
+.sh-podium-item.rank-3 .sh-podium-circle{background:linear-gradient(145deg,#e08a3c,#c2661b)}
+.sh-podium-item.me b{color:#0d5c2e}
+.sh-board-details{margin-top:10px}
+.sh-board-details summary{cursor:pointer;font-weight:700;color:#0d5c2e;padding:6px 0}
+.sh-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.sh-outline{margin:0;padding:14px 8px;background:#fff;color:#0d5c2e;border:2px solid #17a34c;border-radius:14px;font-size:17px;box-shadow:0 5px 14px rgba(13,59,22,.10)}
+.sh-outline:active{background:#e2f5e4}
+.sh-wa{display:flex;align-items:center;gap:13px;margin-top:14px;background:linear-gradient(90deg,#e2f8e5,#cdeed4);border:1px solid #b9e4c2;border-radius:16px;padding:12px 15px;text-decoration:none;color:#0d3b16;box-shadow:0 6px 16px rgba(13,59,22,.10)}
+.sh-wa-icon{flex:0 0 46px;width:46px;height:46px;border-radius:50%;background:#25d366;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(37,211,102,.45)}
+.sh-wa-text{display:flex;flex-direction:column;line-height:1.3}
+.sh-wa-text b{font-size:16.5px}.sh-wa-text span{color:#345;font-weight:600}
+.sh-wa-chev{margin-left:auto;font-size:30px;line-height:1;color:#0d7a3e;font-weight:700}
+.sh-signout{width:100%;margin-top:14px;padding:14px;background:#fff;color:#10251a;border:1.5px solid #cfd8d2;border-radius:14px;font-size:18px;box-shadow:0 5px 14px rgba(13,59,22,.08)}
+.student-home .install-wrap{text-align:center;margin-top:10px}
+.student-home .install-btn{width:auto;margin:0;background:none;color:#0d7a3e;box-shadow:none;padding:4px 8px;font-size:15px;font-weight:700;text-decoration:underline}
+.student-home .install-help{text-align:left;margin-top:6px;font-size:14px}
+.sh-footer{text-align:center;margin-top:22px;color:#567;line-height:1.5}
+.sh-footer p{margin:2px 0}
+.sh-slogan{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-size:21px;font-weight:700;color:#0d5c2e}
+@media(max-width:420px){
+  .sh-logo{width:62px;height:62px;flex-basis:62px}
+  .sh-title{font-size:25px}.sh-pill{font-size:14px;padding:4px 13px}
+  .sh-photo{width:44px;height:44px}.sh-student-name{font-size:12.5px}
+  .sh-premium-banner{font-size:16.5px;padding:13px 10px}
+  .sh-status{padding:14px}.sh-status-big{font-size:18px}
+  .sh-ring{flex-basis:72px;width:72px;height:72px}.sh-ring svg{width:72px;height:72px}
+  .sh-tile{padding:12px 10px;gap:9px}.sh-tile-icon{flex-basis:44px;width:44px;height:44px;font-size:20px}
+  .sh-tile-text b{font-size:16.5px}.sh-tile-text small{font-size:11.5px}
+  .sh-mixed{font-size:19px}.sh-outline{font-size:15.5px}
+  .sh-podium{gap:10px}.sh-podium-circle{width:56px;height:56px}
+  .sh-podium-item.rank-1 .sh-podium-circle{width:74px;height:74px}
+}
+@media(prefers-reduced-motion:reduce){
+  .home-anim,.sh-premium-banner::after,.sh-ring-bar{animation:none}
+  .sh-ring-bar{stroke-dashoffset:var(--ring-off)}
+  .sh-tile,.sh-mixed{transition:none}
+}
