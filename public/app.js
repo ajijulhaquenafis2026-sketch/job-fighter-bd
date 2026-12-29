@@ -37,7 +37,7 @@ function normPhone(p) {
 }
 const normPin = p => bnDigits(p).replace(/\s/g, '');
 // ---------- branded loading overlay (login/submit/refresh) ----------
-// Animated logo + spinning ring while an action runs. withLoading() disables
+// Animated open-book page-flipping loader while an action runs. withLoading() disables
 // the triggering button (no double-submit) and ALWAYS hides in finally —
 // success or error. Counter-based so nested/overlapping actions stay correct.
 let loadingCount = 0, loadingEl = null;
@@ -49,8 +49,7 @@ function showLoading() {
     loadingEl.setAttribute('role', 'status');
     loadingEl.setAttribute('aria-live', 'polite');
     loadingEl.setAttribute('aria-label', 'লোড হচ্ছে');
-    loadingEl.innerHTML = `<div class="loading-box"><div class="loading-ring"><img src="${LOGO}" alt=""></div>
-      <div class="loading-text">লোড হচ্ছে<span class="loading-dots"><i>.</i><i>.</i><i>.</i></span></div></div>`;
+    loadingEl.innerHTML = `<div class="loading-box"><div class="book-loader" aria-hidden="true"><div class="book"><span class="book-page book-page-left"></span><span class="book-page book-page-right"></span><span class="book-flip"></span><span class="book-flip f2"></span><span class="book-flip f3"></span></div><div class="book-loading-text">লোড হচ্ছে...</div></div></div>`;
     document.body.appendChild(loadingEl);
   }
   loadingEl.classList.add('show');

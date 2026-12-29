@@ -37,20 +37,27 @@ animation:splashIn .95s cubic-bezier(.2,1.45,.35,1) both,splashPulse 1.6s ease-i
 #splash .splash-sub{position:relative;z-index:1;margin:2px 0 0;font-size:22px;font-weight:700;color:#eaffef;animation:splashUp .7s ease .55s both}
 #splash .splash-slogan{position:relative;z-index:1;margin:2px 0 0;font-size:19px;font-weight:600;color:#ffe98a;text-shadow:0 2px 8px rgba(0,0,0,.4);animation:splashUp .7s ease .75s both}
 @keyframes splashUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-#splash .splash-bar{position:relative;z-index:1;width:min(230px,62vw);height:8px;margin-top:20px;border-radius:99px;background:rgba(255,255,255,.28);overflow:hidden;animation:splashUp .7s ease .9s both}
-#splash .splash-bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#ffd21f,#ff9f1c);animation:splashLoad 1.55s ease .25s forwards}
-@keyframes splashLoad{to{width:100%}}
-#splash .splash-dots{position:relative;z-index:1;display:flex;gap:8px;margin-top:14px}
-#splash .splash-dots i{width:10px;height:10px;border-radius:50%;background:#fff;animation:splashDot .9s ease-in-out infinite}
-#splash .splash-dots i:nth-child(2){animation-delay:.15s;background:#ffd21f}
-#splash .splash-dots i:nth-child(3){animation-delay:.3s;background:#ff6b6b}
-@keyframes splashDot{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(-8px);opacity:1}}
+/* Book page-flipping loader (Ajijul's choice): open green/gold book whose
+   cream pages flip right-to-left in a smooth 3D loop. */
+.book-loader{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:22px;animation:splashUp .7s ease .9s both}
+.book{position:relative;width:104px;height:68px;perspective:560px;animation:bookBob 1.8s ease-in-out infinite;filter:drop-shadow(0 12px 18px rgba(0,0,0,.35))}
+.book::before{content:'';position:absolute;inset:-6px -8px;border-radius:8px 14px 14px 8px;background:linear-gradient(135deg,#0d7a3e,#073d1c 70%);border:2px solid #ffd21f;box-shadow:inset 0 0 0 2px rgba(255,210,31,.35)}
+.book::after{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:3px;margin-left:-1.5px;border-radius:3px;background:linear-gradient(180deg,#ffd21f,#b8860b);z-index:4}
+.book-page,.book-flip{position:absolute;top:0;height:100%;width:50%;background:repeating-linear-gradient(180deg,#fffdf2 0 9px,#d9e6cf 9px 10px);box-shadow:inset 0 0 12px rgba(120,90,20,.18)}
+.book-page-left{left:0;border-radius:8px 2px 2px 8px}
+.book-page-right{right:0;border-radius:2px 8px 8px 2px}
+.book-flip{left:50%;z-index:3;transform-origin:left center;transform-style:preserve-3d;border-radius:2px 8px 8px 2px;opacity:0;animation:bookFlip 1.8s ease-in-out infinite}
+.book-flip::after{content:'';position:absolute;inset:0;border-radius:8px 2px 2px 8px;background:repeating-linear-gradient(180deg,#fff8dc 0 9px,#cfdfc2 9px 10px);transform:rotateY(180deg);backface-visibility:hidden}
+.book-flip.f2{animation-delay:.45s}.book-flip.f3{animation-delay:.9s}
+@keyframes bookFlip{0%{transform:rotateY(0deg);opacity:0}8%{opacity:1}42%{transform:rotateY(-180deg);opacity:1}52%,100%{transform:rotateY(-180deg);opacity:0}}
+@keyframes bookBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.book-loading-text{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-size:20px;font-weight:700;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.45)}
 @media(max-width:480px){#splash .splash-logo-wrap{width:146px;height:146px}#splash .splash-logo{width:132px;height:132px}#splash .splash-title{font-size:36px}#splash .splash-sub{font-size:20px}}
 @media(prefers-reduced-motion:reduce){
 #splash{animation:splashFailsafe .1s ease .75s forwards}
 #splash.splash-hide{transition:none}
-#splash .splash-logo-wrap,#splash .splash-logo-wrap::after,#splash .splash-title,#splash .splash-sub,#splash .splash-slogan,#splash .splash-bar,#splash .splash-bar i,#splash .splash-dots i{animation:none}
-#splash .splash-bar i{width:100%}
+#splash .splash-logo-wrap,#splash .splash-logo-wrap::after,#splash .splash-title,#splash .splash-sub,#splash .splash-slogan,#splash .book-loader,#splash .book,#splash .book-flip{animation:none}
+#splash .book-flip{display:none}
 }
 </style>
 <link rel="stylesheet" href="style.css">
@@ -87,8 +94,7 @@ animation:splashIn .95s cubic-bezier(.2,1.45,.35,1) both,splashPulse 1.6s ease-i
   <div class="splash-title">Job Fighter <span class="bd">BD</span></div>
   <p class="splash-sub">সরকারি চাকরির প্রস্তুতি</p>
   <p class="splash-slogan">তোমার স্বপ্ন আমাদের সমর্থন</p>
-  <div class="splash-bar" aria-hidden="true"><i></i></div>
-  <div class="splash-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="book-loader" aria-hidden="true"><div class="book"><span class="book-page book-page-left"></span><span class="book-page book-page-right"></span><span class="book-flip"></span><span class="book-flip f2"></span><span class="book-flip f3"></span></div><div class="book-loading-text">লোড হচ্ছে...</div></div>
 </div>
 <noscript><style>#splash{display:none}</style></noscript>
 <main id="app"></main>

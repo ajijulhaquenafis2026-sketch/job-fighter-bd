@@ -47,11 +47,11 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('install UI wired (button + beforeinstallprompt + SW register)',
     appJs.includes('হোম স্ক্রিনে অ্যাড করো') && appJs.includes('beforeinstallprompt') &&
     appJs.includes("serviceWorker.register('/sw.js'") && appJs.includes('Opera Mini'));
-  check('animated logo splash on initial load (logo/title/sub/slogan/bar/dots)', 
+  check('animated logo splash on initial load (logo/title/sub/slogan/book loader)', 
     homeText.includes('id="splash"') && homeText.includes('splash-logo-wrap') &&
     homeText.includes('Job Fighter <span class="bd">BD</span>') &&
     homeText.includes('সরকারি চাকরির প্রস্তুতি') && homeText.includes('তোমার স্বপ্ন আমাদের সমর্থন') &&
-    homeText.includes('splash-bar') && homeText.includes('splash-dots') &&
+    homeText.includes('book-loader') && homeText.includes('@keyframes bookFlip') && !homeText.includes('splash-bar') && !homeText.includes('splash-dots') &&
     homeText.includes('@keyframes splashIn') && homeText.includes('@keyframes splashPulse'));
   check('splash never blocks app (CSS failsafe + noscript + timed hide + boot hook)', 
     homeText.includes('@keyframes splashFailsafe') && homeText.includes('<noscript>') &&
@@ -59,17 +59,17 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v6', 
+  check('manifest + theme-color match splash green, SW cache v7', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v6') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v7') && swText.includes('isCode'));
   const styleCss = await (await fetch(B + '/style.css')).text();
-  check('branded loading overlay (logo ring + লোড হচ্ছে + aria + finally hide)', 
+  check('book page-flipping loading overlay (লোড হচ্ছে + aria + finally hide)', 
     appJs.includes('loadingOverlay') && appJs.includes('লোড হচ্ছে') &&
     appJs.includes("setAttribute('role', 'status')") && appJs.includes("setAttribute('aria-busy', 'true')") &&
     appJs.includes('async function withLoading') && appJs.includes('finally { hideLoading()') &&
-    styleCss.includes('#loadingOverlay.show') && styleCss.includes('@keyframes loadingSpin') &&
-    styleCss.includes('.loading-ring img'));
+    styleCss.includes('#loadingOverlay.show') && styleCss.includes('@keyframes bookFlip') &&
+    styleCss.includes('.book-flip') && appJs.includes('book-loader') && !appJs.includes('loading-ring'));
   check('loading wired to login/signup/submit/accept/reject/refresh, double-submit blocked', 
     appJs.includes("api('/api/login'") && appJs.includes("api('/api/signup'") &&
     appJs.includes("withLoading(() => api('/api/exams/submit'") &&
@@ -77,7 +77,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('withLoading(() => viewStatus()') && appJs.includes('withLoading(() => viewAdmin(), b)') &&
     appJs.includes('if (btn && btn.disabled) return') && appJs.includes('if (submitting) return'));
   check('loading overlay respects prefers-reduced-motion', 
-    styleCss.includes('@media(prefers-reduced-motion:reduce)') && styleCss.includes('.loading-ring::before{border-top-color:#ffd21f}'));
+    styleCss.includes('@media(prefers-reduced-motion:reduce)') && styleCss.includes('.book-flip{display:none}'));
 
   check('admin dashboard redesign markup + styles (sidebar/stat/chart/support/footer)',
     ['ড্যাশবোর্ড','পেমেন্ট রিকোয়েস্ট','শিক্ষার্থী ম্যানেজমেন্ট','পরীক্ষা ও প্রশ্ন','নোটিশ','রিপোর্ট','সেটিংস','সাহায্য','লগআউট',
@@ -108,7 +108,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v6") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v7") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
