@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const BANK = require('./questions');
+const PASTQ = require('./pastq');
 const ICONS = require('./icons'); // PWA icons as base64 text (snapshot push is text-only)
 
 const PORT = process.env.PORT || 3000;
@@ -505,13 +506,60 @@ app.post('/api/exams/submit', wrap(async (req, res) => {
   const analysis = questions.map((q, i) => {
     const given = answers[i] === undefined ? -1 : answers[i];
     const ok = given === q.a; if (ok) correct++; else if (given >= 0) wrong++;
-    return { q: q.q, o: q.o, given, answer: q.a, ok, explanation: q.e || '' };
+    return { q: q.q, o: q.o, given, answer: q.a, ok, explanation: q.e || '', src: q.src || '' };
   });
   const score = Math.round((correct - wrong * Number(negative || 0)) * 100) / 100;
   const result = { id: id(), studentId: s.id, title, subject, score, total: questions.length, correct, wrong, created: new Date().toISOString() };
   state.results.push(result); await save();
   res.json({ result, analysis, access: examAccess(s), student: pubStudent(s) });
 }));
+
+
+// ---------- past-years questions (বিগত সালের প্রশ্ন) ----------
+// Premium: unlimited practice + browse with answers. Free: ONE sample
+// practice session (10 questions) total, tracked server-side (pastFreeUsed),
+// never touching the 3 free model tests.
+const PAST_CATS = { bcs:'বিসিএস', bank:'ব্যাংক', primary:'প্রাথমিক শিক্ষক', nibondhon:'শিক্ষক নিবন্ধন',
+  ministry:'মন্ত্রণালয় / অধিদপ্তর', railway:'রেলওয়ে', police:'পুলিশ', others:'অন্যান্য চাকরি' };
+app.get('/api/pastq/meta', (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
+  const cats = Object.keys(PAST_CATS).map(k => ({ key:k, label:PAST_CATS[k],
+    count: PASTQ.filter(x=>x.cat===k).length,
+    subjects:[...new Set(PASTQ.filter(x=>x.cat===k).map(x=>x.subj))] })).filter(c=>c.count);
+  res.json({ cats, total: PASTQ.length, premium: examAccess(s).premium,
+    pastFreeUsed: Number(s.pastFreeUsed)||0 });
+});
+app.post('/api/pastq/start', wrap(async (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
+  const { cat='all', subj='all', count=10 } = req.body || {};
+  const access = examAccess(s);
+  if (!access.premium && (Number(s.pastFreeUsed)||0) >= 1) return res.status(403).json({
+    error:`ফ্রি নমুনা শেষ। বিগত সালের সব প্রশ্ন আনলিমিটেড অনুশীলন করতে ${PREMIUM_OFFER} নাও।`,
+    code:'PREMIUM_ONLY', access });
+  let pool = PASTQ.filter(x => (cat==='all'||x.cat===cat) && (subj==='all'||x.subj===subj));
+  if (!pool.length) return res.status(400).json({ error:'এই বিভাগে প্রশ্ন পাওয়া যায়নি' });
+  const n = access.premium ? ([10,15,25,50].includes(Number(count))?Number(count):10) : 10;
+  const questions = shuffle(pool).slice(0, Math.min(n, pool.length));
+  const title = 'বিগত সালের প্রশ্ন — ' + (PAST_CATS[cat]||'সব চাকরি') + (subj!=='all' ? ' ('+subj+')' : '');
+  const examId = id();
+  state._staging = state._staging || {};
+  state._staging[examId] = { studentId:s.id, title, subject:'pastq', questions, created:Date.now() };
+  if (!access.premium) s.pastFreeUsed = (Number(s.pastFreeUsed)||0) + 1;
+  await save();
+  res.json({ title, subject:'pastq', examId,
+    questions: questions.map(q=>({ q:q.q, o:q.o, src:q.src||'' })),
+    access, student: pubStudent(s) });
+}));
+app.get('/api/pastq/browse', (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
+  const cat = req.query.cat||'all', subj = req.query.subj||'all';
+  const page = Math.max(0, Number(req.query.page)||0), per = 10;
+  let pool = PASTQ.filter(x => (cat==='all'||x.cat===cat) && (subj==='all'||x.subj===subj));
+  const premium = examAccess(s).premium;
+  if (!premium) pool = pool.slice(0, 10); // free sample with answers
+  res.json({ total: pool.length, page, per, premium,
+    items: pool.slice(page*per, page*per+per).map(q=>({ q:q.q, o:q.o, a:q.a, e:q.e||'', src:q.src||'', subj:q.subj })) });
+});
 
 
 // ---------- weekly leaderboard (Asia/Dhaka week, Mon-Sun) ----------

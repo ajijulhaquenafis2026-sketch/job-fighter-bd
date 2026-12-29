@@ -516,6 +516,10 @@ async function viewHome() { document.body.classList.remove('login-mode');
     </div>
     <button class="sh-mixed home-anim" style="--d:.28s" data-subject="mixed">
       <span aria-hidden="true">🎯</span> মিশ্র / সব একত্রে <span class="sh-mixed-chev" aria-hidden="true">›</span></button>
+    <button class="sh-pastq home-anim" style="--d:.3s" id="pastqBtn">
+      <span aria-hidden="true">📚</span><span class="sh-pastq-text"><b>বিগত সালের প্রশ্ন</b>
+      <small>বিসিএস • ব্যাংক • প্রাথমিক • নিবন্ধন • মন্ত্রণালয় • রেলওয়ে • পুলিশ — উত্তর ও ব্যাখ্যাসহ</small></span>
+      <span class="sh-mixed-chev" aria-hidden="true">›</span></button>
     ${exhausted ? `<section class="sh-card center home-anim" style="--d:.32s">
         <h3>🎯 তোমার ${bn(freeLimit)}টি ফ্রি পরীক্ষা শেষ</h3>
         <p>আরও পরীক্ষা দিতে Premium নাও — আনলিমিটেড সব পরীক্ষা, লাইভ টেস্টসহ।</p>
@@ -558,6 +562,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
   $('#logout').onclick = () => { me = null; clearStudentToken(); localStorage.removeItem('jf_student'); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
   $('#profileBtn').onclick = viewProfile;
+  const pq = $('#pastqBtn'); if (pq) pq.onclick = () => withLoading(() => viewPast(), pq);
   const premiumCorner = $('#premiumCorner'); if (premiumCorner) premiumCorner.onclick = viewSignup;
   const premiumAfterLimit = $('#premiumAfterLimit'); if (premiumAfterLimit) premiumAfterLimit.onclick = viewSignup;
   document.querySelectorAll('[data-premium-lock]').forEach(b => b.onclick = viewSignup);
@@ -681,7 +686,7 @@ function runExam(exam, seconds, negative) {
     const start = page * per, qs = exam.questions.slice(start, start + per);
     app.innerHTML = `${backBarHTML()}${header()}<div class="card"><h3>${esc(exam.title)}</h3>
       <p class="muted">পৃষ্ঠা ${bn(page + 1)}/${bn(pages)} ${seconds ? `• বাকি সময়: <b id="t">${bn(Math.floor(left/60))}:${bn(String(left%60).padStart(2,'0'))}</b>` : ''}</p>
-      ${qs.map((q, i) => `<div style="margin:16px 0"><b>${bn(start + i + 1)}. ${esc(q.q)}</b>
+      ${qs.map((q, i) => `<div style="margin:16px 0"><b>${bn(start + i + 1)}. ${esc(q.q)}</b>${q.src ? `<div class="muted" style="font-size:12.5px">📌 ${esc(q.src)}</div>` : ''}
         ${q.o.map((o, j) => `<button class="opt ${answers[start+i] === j ? 'sel' : ''}" data-q="${start+i}" data-o="${j}">${'কখগঘ'[j]}. ${esc(o)}</button>`).join('')}</div>`).join('')}
       <div class="row">${page > 0 ? '<button class="ghost" id="prev">← আগের</button>' : '<span></span>'}
       ${page < pages - 1 ? '<button id="next">পরের →</button>' : '<button class="red" id="submit">সাবমিট</button>'}</div></div>`;
@@ -708,7 +713,7 @@ function runExam(exam, seconds, negative) {
       <div class="card"><h3>প্রশ্নভিত্তিক বিশ্লেষণ</h3>
       ${d.analysis.map((a, i) => `<div style="margin:14px 0"><b>${bn(i+1)}. ${esc(a.q)}</b> ${a.ok ? '✅' : '❌'}
         ${a.o.map((o, j) => `<button class="opt ${j === a.answer ? 'right' : (j === a.given ? 'wrong' : '')}" disabled>${'কখগঘ'[j]}. ${esc(o)}</button>`).join('')}
-        ${a.explanation ? `<p class="muted">ব্যাখ্যা: ${esc(a.explanation)}</p>` : ''}</div>`).join('')}
+        ${a.src ? `<p class="muted" style="font-size:12.5px">📌 ${esc(a.src)}</p>` : ''}${a.explanation ? `<p class="muted">ব্যাখ্যা: ${esc(a.explanation)}</p>` : ''}</div>`).join('')}
       <button id="home">হোমে ফিরো</button></div>`;
     $('#home').onclick = e => withLoading(() => viewHome(), e.currentTarget);
     if ($('#premiumResult')) $('#premiumResult').onclick = viewSignup;
@@ -719,6 +724,73 @@ function runExam(exam, seconds, negative) {
   if (seconds) timerInt = setInterval(() => { left--; const t = $('#t');
     if (t) t.textContent = `${bn(Math.floor(left/60))}:${bn(String(left%60).padStart(2,'0'))}`;
     if (left <= 0) submit(); }, 1000);
+}
+
+// ---------- past-years questions (বিগত সালের প্রশ্ন) ----------
+async function viewPast() {
+  const meta = await api('/api/pastq/meta');
+  enterScreen('pastq', () => viewPast(), { fallback: () => viewHome() });
+  let cat = 'all', subj = 'all', count = 10;
+  const catBtns = [{key:'all',label:'সব চাকরি',count:meta.total}, ...meta.cats];
+  function subjects() {
+    if (cat === 'all') return [...new Set(meta.cats.flatMap(c => c.subjects))];
+    const c = meta.cats.find(x => x.key === cat); return c ? c.subjects : [];
+  }
+  function render() {
+    app.innerHTML = `${backBarHTML()}${header()}<div class="card">
+      <h3>📚 বিগত সালের প্রশ্ন <span class="muted">(${bn(meta.total)}টি)</span></h3>
+      <p class="muted">বিগত সালের চাকরির পরীক্ষার ধাঁচের প্রশ্ন, উত্তর ও ব্যাখ্যাসহ।
+      ${meta.premium ? '👑 Premium: আনলিমিটেড অনুশীলন ও উত্তর দেখা।'
+        : 'ফ্রি অ্যাকাউন্টে ১টি নমুনা অনুশীলন (১০ প্রশ্ন) ও ১০টি উত্তরসহ দেখা যাবে। সব পেতে Premium নাও।'}</p>
+      <label>পরীক্ষার ধরন</label>
+      <div class="count-row" style="flex-wrap:wrap">${catBtns.map(c =>
+        `<button class="count-btn ${cat===c.key?'sel':''}" data-cat="${c.key}">${esc(c.label)} (${bn(c.count)})</button>`).join('')}</div>
+      <label>বিষয়</label>
+      <div class="count-row" style="flex-wrap:wrap"><button class="count-btn ${subj==='all'?'sel':''}" data-subj="all">সব বিষয়</button>
+      ${subjects().map(x => `<button class="count-btn ${subj===x?'sel':''}" data-subj="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <label>প্রশ্ন সংখ্যা</label>
+      <div class="count-row">${[10,15,25,50].map(n =>
+        `<button class="count-btn ${count===n?'sel':''}" data-n="${n}">${bn(n)}টি</button>`).join('')}</div>
+      <button id="pastStart">✍️ অনুশীলন শুরু করো</button>
+      <button class="ghost" id="pastBrowse">👀 উত্তরসহ প্রশ্ন দেখো</button>
+      <div id="m"></div><div id="pastList"></div>
+      <button class="ghost" id="back">← হোম</button></div>`;
+    document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { cat = b.dataset.cat; subj = 'all'; render(); });
+    document.querySelectorAll('[data-subj]').forEach(b => b.onclick = () => { subj = b.dataset.subj; render(); });
+    document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { count = +b.dataset.n; render(); });
+    $('#back').onclick = () => goBack();
+    $('#pastStart').onclick = e => withLoading(async () => {
+      try { const d = await api('/api/pastq/start', { body: { cat, subj, count } });
+        runExam(d, 0, 0);
+      } catch (err) { msg('#m', err.message);
+        if (err.code === 'PREMIUM_ONLY') { $('#pastList').innerHTML =
+          `<button class="premium-btn big" id="pastPremium">👑 Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন</button>`;
+          $('#pastPremium').onclick = viewSignup; } }
+    }, e.currentTarget);
+    $('#pastBrowse').onclick = e => browse(0, e.currentTarget);
+  }
+  async function browse(page, btn) {
+    await withLoading(async () => {
+      try {
+        const d = await api(`/api/pastq/browse?cat=${encodeURIComponent(cat)}&subj=${encodeURIComponent(subj)}&page=${page}`);
+        const pages = Math.max(1, Math.ceil(d.total / d.per));
+        $('#pastList').innerHTML = `<h4>উত্তরসহ প্রশ্ন (${bn(d.total)}টি)${d.premium ? '' : ' — ফ্রি নমুনা'}</h4>` +
+          d.items.map((q, i) => `<div style="margin:14px 0"><b>${bn(page*d.per+i+1)}. ${esc(q.q)}</b>
+            ${q.src ? `<div class="muted" style="font-size:12.5px">📌 ${esc(q.src)} • ${esc(q.subj)}</div>` : ''}
+            ${q.o.map((o, j) => `<button class="opt ${j===q.a?'right':''}" disabled>${'কখগঘ'[j]}. ${esc(o)}${j===q.a?' ✅':''}</button>`).join('')}
+            ${q.e ? `<p class="muted">ব্যাখ্যা: ${esc(q.e)}</p>` : ''}</div>`).join('') +
+          `<div class="row">${page>0?'<button class="ghost" id="bpPrev">← আগের</button>':'<span></span>'}
+           <span class="muted">${bn(page+1)}/${bn(pages)}</span>
+           ${page<pages-1?'<button id="bpNext">পরের →</button>':'<span></span>'}</div>` +
+          (d.premium ? '' : `<button class="premium-btn big" id="pastPremium2">👑 সব প্রশ্ন পেতে Premium নাও</button>`);
+        if ($('#bpPrev')) $('#bpPrev').onclick = e2 => browse(page-1, e2.currentTarget);
+        if ($('#bpNext')) $('#bpNext').onclick = e2 => browse(page+1, e2.currentTarget);
+        if ($('#pastPremium2')) $('#pastPremium2').onclick = viewSignup;
+        $('#pastList').scrollIntoView({ behavior:'smooth' });
+      } catch (err) { msg('#m', err.message); }
+    }, btn);
+  }
+  render();
 }
 
 // ---------- admin ----------

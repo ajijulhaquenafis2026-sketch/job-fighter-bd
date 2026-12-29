@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v10', 
+  check('manifest + theme-color match splash green, SW cache v11', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v10') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v11') && swText.includes('isCode'));
   check('weekly live-quiz text notice on login + student home', appJs.includes('প্রতি সপ্তাহে') && appJs.includes('শুক্রবার রাত ৮টায়') && appJs.includes('৩ জন বিজয়ী') && appJs.includes('মোবাইল রিচার্জ!') && appJs.includes("liveQuizNoticeHTML('lqn-login')") && appJs.includes("liveQuizNoticeHTML('home-anim')"));
   check('back button on every screen + phone/browser back (pushState/popstate, root-only exit)',
     appJs.includes('data-app-back') && appJs.includes('← পিছনে') &&
@@ -118,7 +118,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v10") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v11") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -567,6 +567,31 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('expired Premium renewal: pending -> accept -> Premium unlimited again',
     expRenew.status === 200 && expRenew.data.student.status === 'pending' &&
     expRelogin.data.student.premium === true && expStart2.status === 200);
+
+  // ---------- past-years questions ----------
+  const pqMeta = await callB(B2, '/api/pastq/meta', null, expRelogin.data.token);
+  check('pastq meta: 300+ questions across categories',
+    pqMeta.status === 200 && pqMeta.data.total >= 300 && pqMeta.data.cats.length >= 7);
+  const pqStart = await callB(B2, '/api/pastq/start', { cat:'bcs', subj:'all', count:25 }, expRelogin.data.token);
+  check('pastq premium start 25 with src, no answers leaked',
+    pqStart.status === 200 && pqStart.data.questions.length === 25 &&
+    pqStart.data.questions.every(q => q.src && q.a === undefined));
+  const pqSubmit = await callB(B2, '/api/exams/submit',
+    { examId: pqStart.data.examId, answers: pqStart.data.questions.map(()=>0), negative:0 }, expRelogin.data.token);
+  check('pastq submit analysis has explanation+src',
+    pqSubmit.status === 200 && pqSubmit.data.analysis.length === 25 &&
+    pqSubmit.data.analysis.every(a => a.explanation && a.src));
+  const pqBrowse = await callB(B2, '/api/pastq/browse?cat=bank&page=0', null, expRelogin.data.token);
+  check('pastq browse premium answers+explanations',
+    pqBrowse.status === 200 && pqBrowse.data.items.length === 10 &&
+    pqBrowse.data.items.every(q => Number.isInteger(q.a) && q.e));
+  const pqFree = await callB(B2, '/api/free-signup', { name:'PQ Free', phone:'01612345678', pin:'1234' });
+  const pqFree1 = await callB(B2, '/api/pastq/start', { cat:'primary', count:50 }, pqFree.data.token);
+  const pqFree2 = await callB(B2, '/api/pastq/start', { cat:'primary', count:10 }, pqFree.data.token);
+  check('pastq free: one 10q sample then Premium lock, model-test free untouched',
+    pqFree1.status === 200 && pqFree1.data.questions.length === 10 &&
+    pqFree2.status === 403 && pqFree2.data.code === 'PREMIUM_ONLY' &&
+    pqFree1.data.student.freeRemaining === 3);
   srv2.kill();
   await wait(400);
 
