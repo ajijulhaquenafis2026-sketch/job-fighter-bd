@@ -655,9 +655,11 @@ function leaderboardHTML(board, adminView) {
   const top3 = rows.slice(0, 3);
   const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
   const podium = podiumOrder.map(r => `<div class="sh-podium-item rank-${r.rank}${board.me && r.rank === board.me.rank ? ' me' : ''}">
-      <span class="sh-podium-circle">${r.photo ? `<img src="${r.photo}" alt="">` : bn(r.rank)}</span>
+      ${r.rank === 1 ? '<span class="sh-crown" aria-hidden="true">👑</span>' : ''}
+      <span class="sh-podium-circle">${r.photo ? `<img src="${r.photo}" alt="">` : `<span class="sh-podium-initial">${esc(String(r.name || '?').trim().charAt(0) || '?')}</span>`}<span class="sh-podium-medal">${medal(r.rank)}</span></span>
       <b>${esc(r.name)}${board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</b>
-      <small>${bn(r.points)} পয়েন্ট</small></div>`).join('');
+      <small class="sh-podium-points">${r.rank === 1 ? '🏆 ' : ''}${bn(r.points)} পয়েন্ট</small>
+      <span class="sh-pedestal"><span>${bn(r.rank)}</span></span></div>`).join('');
   return `<section class="sh-card sh-board home-anim" style="--d:.4s">
     <div class="sh-board-head"><h3>🏆 সাপ্তাহিক লিডারবোর্ড</h3><span>এই সপ্তাহ</span></div>
     <p class="muted sh-board-range">${range} • পয়েন্ট = সঠিক উত্তরের মোট নম্বর</p>
