@@ -605,6 +605,22 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('pastq browse premium answers+explanations',
     pqBrowse.status === 200 && pqBrowse.data.items.length === 10 &&
     pqBrowse.data.items.every(q => Number.isInteger(q.a) && q.e));
+  // EVERY offered category+subject combination must return questions
+  let pqCombosOk = true, pqComboCount = 0;
+  for (const c of pqMeta.data.cats) {
+    for (const sub of ['all', ...c.subjects]) {
+      pqComboCount++;
+      const r = await callB(B2, '/api/pastq/start', { cat: c.key, subj: sub, count: 10 }, expRelogin.data.token);
+      if (r.status !== 200 || !r.data.questions.length) pqCombosOk = false;
+      const br = await callB(B2, '/api/pastq/browse?cat=' + c.key + '&subj=' + encodeURIComponent(sub), null, expRelogin.data.token);
+      if (br.status !== 200 || !br.data.items.length) pqCombosOk = false;
+    }
+  }
+  const pqAll = await callB(B2, '/api/pastq/start', { cat:'all', subj:'all', count:10 }, expRelogin.data.token);
+  const pqBogus = await callB(B2, '/api/pastq/start', { cat:'primary', subj:'কম্পিউটার', count:10 }, expRelogin.data.token);
+  check('pastq every category+subject combo returns questions (premium practice+browse, fallback for empty combo)',
+    pqCombosOk && pqComboCount >= 40 && pqAll.status === 200 && pqAll.data.questions.length === 10 &&
+    pqBogus.status === 200 && pqBogus.data.questions.length === 10);
   const pqFree = await callB(B2, '/api/free-signup', { name:'PQ Free', phone:'01612345678', pin:'1234' });
   const pqFree1 = await callB(B2, '/api/pastq/start', { cat:'primary', count:50 }, pqFree.data.token);
   const pqFree2 = await callB(B2, '/api/pastq/start', { cat:'primary', count:10 }, pqFree.data.token);
