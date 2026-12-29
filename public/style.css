@@ -378,3 +378,14 @@ body.login-mode main#app{max-width:480px;padding:0}
 .live-quiz-notice::after{content:"";display:block;width:92px;height:4px;margin:10px auto 0;border-radius:99px;background:linear-gradient(90deg,#006a4e,#f42a41,#ff9500)}
 .lqn-login{padding:0 18px}
 .student-home .live-quiz-notice{margin-top:6px}
+
+/* In-app back button on every screen */
+.back-bar{display:flex;align-items:center;gap:10px;margin:0 auto 10px;max-width:1100px;width:100%}
+.back-btn{width:auto;margin:0;padding:9px 18px;background:#fff;color:#0d5c2e;border:2px solid #0d7a3e;border-radius:999px;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(13,59,22,.16);cursor:pointer}
+.back-btn:active{background:#e2f5e4;transform:scale(.97)}
+.back-bar-label{font-weight:700;color:#345}
+.scenic-login .back-bar{position:relative;z-index:5;padding:10px 14px 0;margin-bottom:0}
+.student-home .back-bar{padding-top:10px}
+.adm-pagehead .back-bar{width:auto;margin:0}
+#navToast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,16px);background:#073d1c;color:#fff;padding:11px 18px;border-radius:999px;font-weight:700;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:.25s;z-index:9999;max-width:92vw;text-align:center}
+#navToast.show{opacity:1;transform:translate(-50%,0)}

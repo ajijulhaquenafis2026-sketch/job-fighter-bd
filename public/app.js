@@ -93,6 +93,76 @@ async function withLoading(fn, btn) {
   finally { hideLoading(); if (btn && btn.isConnected) btn.disabled = false; }
 }
 function msg(el, text, ok) { const m = $(el); if (m) { m.className = ok ? 'ok' : 'err'; m.textContent = text; } }
+
+// ---------- in-app back navigation (visible button + phone/browser back) ----------
+// Every screen registers itself with enterScreen(). Inner screens push a
+// history entry, so the phone/browser back button (popstate) and the visible
+// "← পিছনে" button both return to the previous screen instead of exiting the
+// app. Only root screens (login / student home / admin dashboard) have no
+// previous screen; phone back there exits as usual.
+const navStack = [];
+let navCurrent = null, navRestoring = false, navSuppressPop = false, navSeq = 0;
+const backBarHTML = (label = '') => `<div class="back-bar"><button type="button" class="back-btn" data-app-back aria-label="পিছনে যাও">← পিছনে</button>${label ? `<span class="back-bar-label">${label}</span>` : ''}</div>`;
+function navToast(text) {
+  let el = document.getElementById('navToast');
+  if (!el) { el = document.createElement('div'); el.id = 'navToast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = text; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+function enterScreen(name, render, opts = {}) {
+  const entry = { name, render, root: !!opts.root, onBack: opts.onBack || null, fallback: opts.fallback || null };
+  if (navRestoring) { navCurrent = entry; return; }
+  if (navCurrent && navCurrent.name === name && !opts.force) {
+    navCurrent.render = render; navCurrent.onBack = entry.onBack; navCurrent.fallback = entry.fallback; return;
+  }
+  if (opts.root) navStack.length = 0;
+  else if (navCurrent && !opts.replace) navStack.push(navCurrent);
+  navCurrent = entry;
+  try { history.pushState({ jfScreen: name, jfSeq: ++navSeq }, '', '#' + name); } catch {}
+}
+async function goBack(fromPop = false) {
+  const cur = navCurrent;
+  if (cur && cur.onBack) {
+    const handled = await cur.onBack();
+    if (handled) {
+      // Staying on this screen (e.g. exam previous page / cancelled exit):
+      // restore the history entry the phone back button just consumed.
+      if (fromPop) { try { history.pushState({ jfScreen: cur.name, jfSeq: ++navSeq }, '', '#' + cur.name); } catch {} }
+      return true;
+    }
+  }
+  const prev = navStack.pop();
+  if (!prev) {
+    if (cur && cur.fallback) {
+      navRestoring = true;
+      try { await cur.fallback(); } finally { navRestoring = false; }
+      return true;
+    }
+    if (!fromPop) navToast('এটাই প্রথম পেজ — অ্যাপ থেকে বের হতে ফোনের ব্যাক বাটন চাপো');
+    return false;
+  }
+  if (!fromPop) { navSuppressPop = true; try { history.back(); } catch { navSuppressPop = false; } }
+  navRestoring = true; navCurrent = prev;
+  try { await prev.render(); } finally { navRestoring = false; }
+  window.scrollTo(0, 0);
+  return true;
+}
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('[data-app-back]')) goBack();
+});
+window.addEventListener('popstate', () => {
+  if (navSuppressPop) { navSuppressPop = false; return; }
+  if (document.getElementById('pinResetModal')) {
+    closePinResetModal();
+    try { history.pushState({ jfScreen: navCurrent && navCurrent.name, jfSeq: ++navSeq }, '', '#' + (navCurrent ? navCurrent.name : '')); } catch {}
+    return;
+  }
+  if (navStack.length || (navCurrent && (navCurrent.onBack || navCurrent.fallback))) { goBack(true); return; }
+  // Root screen (login/home/dashboard): let this back press exit the app.
+  navSuppressPop = true;
+  try { history.back(); } catch { navSuppressPop = false; }
+});
+
 function header() {
   return `<div class="top"><img src="${LOGO}" alt="logo"><div><b>Job Fighter BD</b><br><span class="muted">সরকারি চাকরির প্রস্তুতি</span></div>
   <span style="flex:1"></span>${me?.photo ? `<img src="${me.photo}" alt="">` : ''}<span>${esc(me?.name || '')}</span></div>`;
@@ -229,9 +299,10 @@ function loginFooterSVG() {
 const PHONE_SVG = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>`;
 const LOCK_SVG = `<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Zm3 4a2 2 0 0 1 1 3.73V19a1 1 0 1 1-2 0v-1.27A2 2 0 0 1 12 14Z"/></svg>`;
 function viewLogin(loginMsg) {
+  enterScreen('login', () => viewLogin(), { root: true });
   document.body.classList.remove('admin-mode');
   document.body.classList.add('login-mode');
-  app.innerHTML = `<div class="scenic-login">
+  app.innerHTML = `<div class="scenic-login">${backBarHTML()}
     <header class="sl-header">
       ${loginSkySVG()}
       <img class="sl-logo" src="${LOGO}" alt="Job Fighter BD logo">
@@ -285,8 +356,8 @@ function viewLogin(loginMsg) {
 }
 // Free account: name + mobile + PIN only. Premium offer appears only inside
 // the app after sign-in (corner button / after the free limit), never here.
-function viewFreeSignup() { document.body.classList.remove('login-mode');
-  app.innerHTML = `${hero()}<div class="card"><h2 class="center">🆓 ফ্রি অ্যাকাউন্ট খুলুন</h2>
+function viewFreeSignup() { enterScreen('free-signup', viewFreeSignup, { fallback: () => viewLogin() }); document.body.classList.remove('login-mode');
+  app.innerHTML = `${backBarHTML()}${hero()}<div class="card"><h2 class="center">🆓 ফ্রি অ্যাকাউন্ট খুলুন</h2>
     <p class="muted center">নাম, মোবাইল নম্বর আর PIN দিলেই অ্যাকাউন্ট খুলে যাবে। ${bn(cfg.freeLimit || 3)}টি পরীক্ষা একদম ফ্রিতে দিতে পারবে।</p>
     <label>নাম</label><input id="name" autocomplete="name">
     <label>মোবাইল নম্বর</label><input id="phone" name="student-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX">
@@ -297,7 +368,7 @@ function viewFreeSignup() { document.body.classList.remove('login-mode');
     <button class="ghost" id="back">← সাইন ইন</button>${waSupportHTML(true)}</div>`;
   $('#pin').value = '';
   bindEye('freePinEye', 'pin');
-  $('#back').onclick = viewLogin;
+  $('#back').onclick = () => goBack();
   $('#go').onclick = e => withLoading(async () => {
     const phone = normPhone($('#phone').value), pin = normPin($('#pin').value);
     if (!$('#name').value.trim()) { msg('#m', 'নাম দাও'); return; }
@@ -310,8 +381,8 @@ function viewFreeSignup() { document.body.classList.remove('login-mode');
     } catch (err) { msg('#m', err.message); }
   }, e.currentTarget);
 }
-function viewSignup() { document.body.classList.remove('login-mode');
-  app.innerHTML = `${hero()}<div class="card"><h2 class="center">👑 Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিনের জন্য</h2>
+function viewSignup() { enterScreen('premium', viewSignup, { fallback: () => me ? viewHome() : viewLogin() }); document.body.classList.remove('login-mode');
+  app.innerHTML = `${backBarHTML()}${hero()}<div class="card"><h2 class="center">👑 Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিনের জন্য</h2>
     <p class="muted center">Premium নিলে ${bn(cfg.days)} দিন আনলিমিটেড সব পরীক্ষা (লাইভ টেস্টসহ) দিতে পারবে।</p>
     <div class="ok">আগে বিকাশ/নগদ <b>Send Money</b> করো এই নম্বরে: <b id="paynum">${cfg.payNumber}</b>
     <button class="small ghost" id="copy">নম্বর কপি</button><br>তারপর নিচে তথ্য দিয়ে রিকোয়েস্ট পাঠাও। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই Premium চালু হবে।</div>
@@ -325,7 +396,7 @@ function viewSignup() { document.body.classList.remove('login-mode');
     <button class="ghost" id="back">← ${me ? 'হোম' : 'সাইন ইন'}</button>${waSupportHTML(true)}</div>`;
   $('#pin').value = '';
   $('#copy').onclick = () => navigator.clipboard.writeText(cfg.payNumber);
-  $('#back').onclick = () => me ? viewHome() : viewLogin();
+  $('#back').onclick = () => goBack();
   $('#go').onclick = async e => {
     let d = null;
     await withLoading(async () => {
@@ -379,6 +450,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
       return viewLogin('সেশন শেষ হয়ে গেছে। আবার নম্বর ও PIN দিয়ে সাইন ইন করো।'); }
     return viewLogin((e && e.message) || 'তথ্য লোড হয়নি। আবার সাইন ইন চাপো।');
   }
+  enterScreen('home', () => viewHome(), { root: true });
   const st = me.status;
   const premium = !!me.premium;
   const freeLimit = me.freeLimit || cfg.freeLimit || 3;
@@ -403,7 +475,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
     <small>${premium ? 'Premium' : (exhausted ? 'শেষ' : 'দেওয়া')}</small></span></div>`;
   const subjects = [['bangla', '📖', 'বাংলা', 'green'], ['english', 'abc', 'ইংরেজি', 'blue'],
     ['gk', '🌍', 'সাধারণ জ্ঞান', 'orange'], ['math', '➗', 'গণিত', 'purple']];
-  app.innerHTML = `<div class="student-home">
+  app.innerHTML = `<div class="student-home">${backBarHTML()}
     <header class="sh-header home-anim" style="--d:0s">
       ${homeSkySVG()}
       <img class="sh-logo" src="${LOGO}" alt="Job Fighter BD logo">
@@ -525,7 +597,8 @@ async function viewHome() { document.body.classList.remove('login-mode');
 }
 async function viewStatus() {
   const d = await api('/api/my-status');
-  app.innerHTML = `${header()}<div class="card"><h3>আমার রিকোয়েস্টের অবস্থা</h3>
+  enterScreen('status', () => viewStatus(), { fallback: () => viewHome() });
+  app.innerHTML = `${backBarHTML()}${header()}<div class="card"><h3>আমার রিকোয়েস্টের অবস্থা</h3>
     <p>অ্যাকাউন্ট: <span class="badge ${d.student.status}">${esc(d.student.status)}</span>
     ${d.student.expiry ? `<br>মেয়াদ শেষ: ${new Date(d.student.expiry).toLocaleDateString('bn-BD')}` : ''}</p>
     <table><tr><th>মাধ্যম</th><th>TrxID</th><th>টাকা</th><th>অবস্থা</th></tr>
@@ -533,10 +606,11 @@ async function viewStatus() {
       <td><span class="badge ${p.status === 'approved' ? 'active' : p.status}">${{pending:'পেন্ডিং',approved:'সম্পন্ন ✅',rejected:'বাতিল ❌'}[p.status]}</span></td></tr>`).join('') || '<tr><td colspan="4">কোনো রিকোয়েস্ট নেই</td></tr>'}
     </table><button id="again">অবস্থা আবার চেক করো</button><button class="ghost" id="back">← হোম</button>${waSupportHTML(true)}</div>`;
   $('#again').onclick = e => withLoading(() => viewStatus(), e.currentTarget);
-  $('#back').onclick = e => withLoading(() => viewHome(), e.currentTarget);
+  $('#back').onclick = () => goBack();
 }
 function viewProfile() {
-  app.innerHTML = `${header()}<div class="card"><h3>প্রোফাইল এডিট</h3>
+  enterScreen('profile', viewProfile, { fallback: () => viewHome() });
+  app.innerHTML = `${backBarHTML()}${header()}<div class="card"><h3>প্রোফাইল এডিট</h3>
     ${me.photo ? `<img class="logo" style="width:110px;height:110px" src="${me.photo}">` : ''}
     <label>নাম</label><input id="name" value="${esc(me.name)}">
     <label>ছবি</label><input id="photo" type="file" accept="image/*">
@@ -551,7 +625,7 @@ function viewProfile() {
       me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); msg('#m', 'সেভ হয়েছে ✅', true);
     } catch (err) { msg('#m', err.message); }
   }, e.currentTarget);
-  $('#back').onclick = viewHome;
+  $('#back').onclick = () => goBack();
 }
 
 
@@ -595,9 +669,17 @@ function runExam(exam, seconds, negative) {
   const answers = new Array(exam.questions.length).fill(-1);
   let page = 0; const per = 5, pages = Math.ceil(exam.questions.length / per);
   let left = seconds, timerInt = null;
+  enterScreen('exam', () => render(), { fallback: () => viewHome(), onBack: async () => {
+    if (page > 0) { page--; render(); window.scrollTo(0, 0); return true; }
+    if (!confirm('পরীক্ষা ছেড়ে হোমে ফিরবে? উত্তর জমা হবে না।')) return true;
+    clearInterval(timerInt);
+    navStack.length = 0;
+    await viewHome();
+    return true;
+  } });
   function render() {
     const start = page * per, qs = exam.questions.slice(start, start + per);
-    app.innerHTML = `${header()}<div class="card"><h3>${esc(exam.title)}</h3>
+    app.innerHTML = `${backBarHTML()}${header()}<div class="card"><h3>${esc(exam.title)}</h3>
       <p class="muted">পৃষ্ঠা ${bn(page + 1)}/${bn(pages)} ${seconds ? `• বাকি সময়: <b id="t">${bn(Math.floor(left/60))}:${bn(String(left%60).padStart(2,'0'))}</b>` : ''}</p>
       ${qs.map((q, i) => `<div style="margin:16px 0"><b>${bn(start + i + 1)}. ${esc(q.q)}</b>
         ${q.o.map((o, j) => `<button class="opt ${answers[start+i] === j ? 'sel' : ''}" data-q="${start+i}" data-o="${j}">${'কখগঘ'[j]}. ${esc(o)}</button>`).join('')}</div>`).join('')}
@@ -616,7 +698,9 @@ function runExam(exam, seconds, negative) {
     try { d = await withLoading(() => api('/api/exams/submit', { body: { examId: exam.examId, setId: exam.setId, answers, negative } }), $('#submit')); }
     catch (e) { submitting = false; alert(e.message); return; }
     if (d.student) { me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); }
-    app.innerHTML = `${header()}<div class="card center"><h3>${esc(d.result.title)}</h3>
+    const renderResult = () => {
+    enterScreen('result', renderResult, { replace: true, fallback: () => viewHome() });
+    app.innerHTML = `${backBarHTML()}${header()}<div class="card center"><h3>${esc(d.result.title)}</h3>
       <div class="big">${bn(d.result.score)} / ${bn(d.result.total)}</div>
       <p>সঠিক ${bn(d.result.correct)} • ভুল ${bn(d.result.wrong)}</p>
       ${me && !me.premium ? `<p><b>ফ্রি পরীক্ষা বাকি: ${bn(me.freeRemaining ?? 0)}টি</b></p>
@@ -628,6 +712,8 @@ function runExam(exam, seconds, negative) {
       <button id="home">হোমে ফিরো</button></div>`;
     $('#home').onclick = e => withLoading(() => viewHome(), e.currentTarget);
     if ($('#premiumResult')) $('#premiumResult').onclick = viewSignup;
+    };
+    renderResult();
   }
   render();
   if (seconds) timerInt = setInterval(() => { left--; const t = $('#t');
@@ -655,11 +741,11 @@ const ADMIN_ERR = {
   PASSWORD_REQUIRED: 'অ্যাডমিন পাসওয়ার্ড দাও।',
 };
 const adminErrMsg = err => ADMIN_ERR[err && err.code] || (err && err.message) || 'সমস্যা হয়েছে';
-function viewAdminLogin(loginMsg, okMsg) { document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
+function viewAdminLogin(loginMsg, okMsg) { enterScreen('admin-login', () => viewAdminLogin(), { fallback: () => viewLogin() }); document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
   const setup = !cfg.adminSetup;
   // Distinct id/name + autocomplete="new-password": the browser must never
   // autofill the student PIN into the admin password field (or vice versa).
-  app.innerHTML = `${hero()}<div class="card"><h2 class="center">🔐 অ্যাডমিন ${setup ? 'অ্যাকাউন্ট খুলো' : 'লগইন'}</h2>
+  app.innerHTML = `${backBarHTML()}${hero()}<div class="card"><h2 class="center">🔐 অ্যাডমিন ${setup ? 'অ্যাকাউন্ট খুলো' : 'লগইন'}</h2>
     ${setup ? '<p class="muted center">প্রথমবার: নিজের নম্বর ও পাসওয়ার্ড বানিয়ে নাও। পাসওয়ার্ড মনে রেখো।</p>' : ''}
     <label for="adminPhone">অ্যাডমিন মোবাইল নম্বর</label>
     <input id="adminPhone" name="username" type="tel" inputmode="numeric" autocomplete="username" value="${cfg.payNumber}">
@@ -681,7 +767,7 @@ function viewAdminLogin(loginMsg, okMsg) { document.body.classList.remove('admin
   if (setup) bindEye('adminPw2Eye', 'adminPassword2');
   if (okMsg) msg('#m', okMsg, true);
   else if (loginMsg) msg('#m', loginMsg);
-  $('#back').onclick = viewLogin;
+  $('#back').onclick = () => goBack();
   if ($('#forgotPw')) $('#forgotPw').onclick = () => viewAdminRecovery();
   const submit = e => withLoading(async () => {
     const phone = normPhone($('#adminPhone').value);
@@ -704,8 +790,8 @@ function viewAdminLogin(loginMsg, okMsg) { document.body.classList.remove('admin
 }
 // Admin password recovery: admin number + setup key (the word Ajijul chose
 // at setup; checked only on the server) + new password twice.
-function viewAdminRecovery() { document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
-  app.innerHTML = `${hero()}<div class="card"><h2 class="center">🔑 অ্যাডমিন পাসওয়ার্ড রিসেট</h2>
+function viewAdminRecovery() { enterScreen('admin-recovery', viewAdminRecovery, { fallback: () => viewAdminLogin() }); document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
+  app.innerHTML = `${backBarHTML()}${hero()}<div class="card"><h2 class="center">🔑 অ্যাডমিন পাসওয়ার্ড রিসেট</h2>
     <p class="muted center">অ্যাডমিন নম্বর, নিজের বানানো সেটআপ শব্দ (সেটআপ কী) আর নতুন পাসওয়ার্ড দাও। শিক্ষার্থী, পেমেন্ট ও পরীক্ষার সব তথ্য আগের মতোই থাকবে।</p>
     <label for="recoveryPhone">অ্যাডমিন মোবাইল নম্বর</label>
     <input id="recoveryPhone" name="admin-recovery-phone" type="tel" inputmode="numeric" autocomplete="tel" value="${cfg.payNumber}">
@@ -724,7 +810,7 @@ function viewAdminRecovery() { document.body.classList.remove('admin-mode'); doc
   bindEye('recoveryKeyEye', 'recoverySetupKey');
   bindEye('recoveryPwEye', 'recoveryNewPassword');
   bindEye('recoveryPw2Eye', 'recoveryConfirmPassword');
-  $('#back').onclick = () => viewAdminLogin();
+  $('#back').onclick = () => goBack();
   $('#recoverGo').onclick = e => withLoading(async () => {
     const phone = normPhone($('#recoveryPhone').value);
     if (!/^01[3-9]\d{8}$/.test(phone)) { msg('#m', ADMIN_ERR.INVALID_PHONE); return; }
@@ -860,6 +946,9 @@ async function viewAdmin() {
   catch (e) { if (e && (e.status === 401 || e.status === 403)) clearAdminToken(); return viewAdminLogin(); }
   document.body.classList.remove('login-mode');
   document.body.classList.add('admin-mode');
+  const tabNow = adminTab;
+  enterScreen('admin-' + tabNow, () => { adminTab = tabNow; return viewAdmin(); },
+    tabNow === 'dashboard' ? { root: true } : { fallback: () => { adminTab = 'dashboard'; return viewAdmin(); } });
   const t = adminData.totals;
   const pendingPays = adminData.payments.filter(p => p.status === 'pending').length;
   const notices = adminNotices();
@@ -990,7 +1079,7 @@ async function viewAdmin() {
         <p class="adm-slogan">তোমার স্বপ্ন<br>আমাদের সমর্থন</p>
       </aside>
       <main class="adm-main">
-        <div class="adm-pagehead"><h2>🏠 ${menuLabel}</h2><span>📅 আজ: ${todayStr}</span></div>
+        <div class="adm-pagehead">${backBarHTML()}<h2>🏠 ${menuLabel}</h2><span>📅 আজ: ${todayStr}</span></div>
         ${body}
       </main>
     </div>
