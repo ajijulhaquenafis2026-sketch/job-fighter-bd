@@ -2,8 +2,16 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 let cfg = { payNumber: '01760655353', price: 100, days: 30, freeLimit: 3, adminSetup: false };
 let me = JSON.parse(localStorage.getItem('jf_student') || 'null');
-let sToken = localStorage.getItem('jf_stoken') || sessionStorage.getItem('jf_stoken') || '';
-let aToken = localStorage.getItem('jf_atoken') || sessionStorage.getItem('jf_atoken') || '';
+// Cookie mirror: some phone browsers / home-screen shortcuts wipe or split
+// localStorage, which made a ticked 'মনে রাখো' look unsaved. The session
+// token (never the password) is also kept in a 30-day cookie and read back
+// from there, so one login really does survive closing/reopening the app.
+const jfCookie = name => { const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+const jfSetCookie = (name, val, days) => { document.cookie = name + '=' + encodeURIComponent(val) + '; path=/; max-age=' + (days * 86400) + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); };
+const jfDelCookie = name => { document.cookie = name + '=; path=/; max-age=0; SameSite=Lax'; };
+let sToken = localStorage.getItem('jf_stoken') || sessionStorage.getItem('jf_stoken') || jfCookie('jf_stoken') || '';
+let aToken = localStorage.getItem('jf_atoken') || sessionStorage.getItem('jf_atoken') || jfCookie('jf_atoken') || '';
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
 // Remember-me sessions: only the signed session token is saved (never the
 // plaintext password/PIN). Remembered = localStorage (survives closing the
 // app, ~30 days); not remembered = sessionStorage only. Logout clears both,
@@ -11,19 +19,21 @@ let aToken = localStorage.getItem('jf_atoken') || sessionStorage.getItem('jf_ato
 function saveAdminToken(tok, remember) {
   aToken = tok || '';
   localStorage.removeItem('jf_atoken'); sessionStorage.removeItem('jf_atoken');
-  if (aToken) (remember === false ? sessionStorage : localStorage).setItem('jf_atoken', aToken);
+  if (aToken) { (remember === false ? sessionStorage : localStorage).setItem('jf_atoken', aToken);
+    if (remember === false) jfDelCookie('jf_atoken'); else jfSetCookie('jf_atoken', aToken, 30); }
   localStorage.setItem('jf_admin_remember', remember === false ? '0' : '1');
 }
 function clearAdminToken() {
-  aToken = ''; localStorage.removeItem('jf_atoken'); sessionStorage.removeItem('jf_atoken');
+  aToken = ''; localStorage.removeItem('jf_atoken'); sessionStorage.removeItem('jf_atoken'); jfDelCookie('jf_atoken');
 }
 function saveStudentToken(tok, remember) {
   sToken = tok || '';
   localStorage.removeItem('jf_stoken'); sessionStorage.removeItem('jf_stoken');
-  if (sToken) (remember === false ? sessionStorage : localStorage).setItem('jf_stoken', sToken);
+  if (sToken) { (remember === false ? sessionStorage : localStorage).setItem('jf_stoken', sToken);
+    if (remember === false) jfDelCookie('jf_stoken'); else jfSetCookie('jf_stoken', sToken, 30); }
   localStorage.setItem('jf_student_remember', remember === false ? '0' : '1');
 }
-function clearStudentToken() { sToken = ''; localStorage.removeItem('jf_stoken'); sessionStorage.removeItem('jf_stoken'); }
+function clearStudentToken() { sToken = ''; localStorage.removeItem('jf_stoken'); sessionStorage.removeItem('jf_stoken'); jfDelCookie('jf_stoken'); }
 const rememberChecked = id => { const el = document.getElementById(id); return !el || el.checked; };
 const rememberBoxHTML = (id, key) => `<label class="remember-row"><input type="checkbox" id="${id}" ${localStorage.getItem(key) === '0' ? '' : 'checked'}> <span>মনে রাখো — পাসওয়ার্ড সেভ থাকুক (এক ক্লিকে ঢুকতে পারবে)</span></label>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -328,7 +338,7 @@ function viewLogin(loginMsg) {
       <div id="m"></div>
       <div class="sl-divider"><span>অথবা</span></div>
       <button class="sl-dashed" id="goFreeSignup" title="ফ্রি অ্যাকাউন্ট"><span class="sl-coin" aria-hidden="true">🆓</span> ফ্রি অ্যাকাউন্ট খুলুন</button>
-      <button class="sl-dashed discreet" id="goAdmin"><span class="sl-admin-icon" aria-hidden="true">👤</span> অ্যাডমিন লগইন</button>
+      <button class="sl-dashed discreet" id="goAdmin"><span class="sl-admin-icon" aria-hidden="true">👤</span> ${aToken ? 'অ্যাডমিন প্যানেল (সেভ করা আছে — এক ক্লিকে ঢুকো)' : 'অ্যাডমিন লগইন'}</button>
       <a class="sl-wa" href="${WA_LINK}" target="_blank" rel="noopener">
         <span class="sl-wa-icon">${WA_SVG}</span>
         <span class="sl-wa-text"><b>হোয়াটসঅ্যাপ সাপোর্ট</b><b>${WA_NUMBER}</b></span>
@@ -815,7 +825,7 @@ const ADMIN_ERR = {
   PASSWORD_REQUIRED: 'অ্যাডমিন পাসওয়ার্ড দাও।',
 };
 const adminErrMsg = err => ADMIN_ERR[err && err.code] || (err && err.message) || 'সমস্যা হয়েছে';
-function viewAdminLogin(loginMsg, okMsg) { enterScreen('admin-login', () => viewAdminLogin(), { fallback: () => viewLogin() }); document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
+function viewAdminLogin(loginMsg, okMsg) { if (aToken && !loginMsg && !okMsg) { viewAdmin(); return; } enterScreen('admin-login', () => viewAdminLogin(), { fallback: () => viewLogin() }); document.body.classList.remove('admin-mode'); document.body.classList.remove('login-mode');
   const setup = !cfg.adminSetup;
   // Distinct id/name + autocomplete="new-password": the browser must never
   // autofill the student PIN into the admin password field (or vice versa).
