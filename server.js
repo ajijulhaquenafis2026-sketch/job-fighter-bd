@@ -117,11 +117,19 @@ function secretEquals(given, expected) {
   const b = crypto.createHash('sha256').update(String(expected)).digest();
   return crypto.timingSafeEqual(a, b);
 }
-function token(payload) {
-  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 7 * 864e5 })).toString('base64url');
+const REMEMBER_DAYS = 30;
+function token(payload, days = 7) {
+  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + days * 864e5 })).toString('base64url');
   const sig = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
   return body + '.' + sig;
 }
+// Remember-me: checked (default) = 30-day persistent session token saved in
+// localStorage; unchecked = short 1-day token kept only in sessionStorage.
+// The token is HMAC-signed + credVersion-checked server-side; no plaintext
+// password is ever stored. Logout/password change revokes it client/server.
+const sessionDays = req => (req.body && req.body.remember === false) ? 1 : REMEMBER_DAYS;
+const sessionMeta = req => ({ remember: !(req.body && req.body.remember === false),
+  expiresAt: new Date(Date.now() + sessionDays(req) * 864e5).toISOString() });
 function auth(req, role) {
   try {
     const t = (req.headers.authorization || '').replace('Bearer ', '');
@@ -313,13 +321,13 @@ app.post('/api/free-signup', wrap(async (req, res) => {
   if (candidates.length && !existing)
     return res.status(400).json({ error: 'এই নম্বরে আগেই অ্যাকাউন্ট আছে; সঠিক PIN দিয়ে সাইন ইন করো। PIN ভুলে গেলে অ্যাডমিনকে বলো PIN রিসেট করে দিতে।', code: 'ACCOUNT_EXISTS_WRONG_PIN' });
   if (existing)
-    return res.json({ ok: true, existing: true, token: token({ role: 'student', id: existing.id, cv: existing.credVersion || 0 }),
+    return res.json({ ok: true, existing: true, token: token({ role: 'student', id: existing.id, cv: existing.credVersion || 0 }, sessionDays(req)),
       student: pubStudent(existing), message: 'এই নম্বরে আগেই অ্যাকাউন্ট ছিল — সাইন ইন হয়ে গেছো ✅' });
   const s = { id: id(), name, phone, pinHash: hash(pin), altPinHashes: [], credVersion: 0,
     photo: '', status: 'free', freeUsed: 0, expiry: null, created: new Date().toISOString() };
   state.students.push(s);
   await save();
-  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: 0 }), student: pubStudent(s),
+  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: 0 }, sessionDays(req)), student: pubStudent(s),
     message: `ফ্রি অ্যাকাউন্ট খোলা হয়েছে ✅ ${FREE_EXAM_LIMIT}টি পরীক্ষা ফ্রিতে দিতে পারবে।` });
 }));
 app.post('/api/signup', wrap(async (req, res) => {
@@ -342,7 +350,7 @@ app.post('/api/signup', wrap(async (req, res) => {
   s.name = name; s.phone = phone; if (studentStatus(s) !== 'active') s.status = 'pending'; // never demote an active (paid) student
   state.payments.push({ id: id(), studentId: s.id, method, sender, trxid: String(trxid).trim(), amount: PRICE, status: 'pending', created: new Date().toISOString() });
   await save();
-  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: s.credVersion || 0 }), student: pubStudent(s), message: 'রিকোয়েস্ট পেন্ডিং আছে। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই পরীক্ষা দিতে পারবে।' });
+  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: s.credVersion || 0 }, sessionDays(req)), student: pubStudent(s), message: 'রিকোয়েস্ট পেন্ডিং আছে। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই পরীক্ষা দিতে পারবে।' });
 }));
 app.post('/api/login', wrap(async (req, res) => {
   const phone = normPhone(req.body && req.body.phone), pin = normPin(req.body && req.body.pin);
@@ -355,7 +363,7 @@ app.post('/api/login', wrap(async (req, res) => {
       ? 'PIN মিলছে না। ছাত্র অ্যাকাউন্টের PIN দাও (অ্যাডমিন পাসওয়ার্ড নয়)। PIN ভুলে গেলে অ্যাডমিনকে বলো PIN রিসেট করে দিতে।'
       : 'এই নম্বরে ছাত্র অ্যাকাউন্ট পাওয়া যায়নি। আগে অ্যাকাউন্ট খুলো, অথবা নম্বরটা ঠিক আছে কিনা দেখো।',
     code: candidates.length ? 'WRONG_PIN' : 'STUDENT_NOT_FOUND' });
-  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: s.credVersion || 0 }), student: pubStudent(s) });
+  res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: s.credVersion || 0 }, sessionDays(req)), student: pubStudent(s) });
 }));
 app.get('/api/me', (req, res) => { const s = needStudent(req, res); if (s) res.json({ student: pubStudent(s) }); });
 app.post('/api/profile', async (req, res) => {
@@ -499,7 +507,7 @@ app.post('/api/admin/setup', wrap(async (req, res) => {
   if (!phoneOk(phone)) return res.status(400).json({ error: 'মোবাইল নম্বরটা ঠিক ফরম্যাটে দাও (01 দিয়ে শুরু ১১ সংখ্যা)।', code: 'INVALID_PHONE' });
   if (String(password || '').length < 6) return res.status(400).json({ error: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।', code: 'PASSWORD_TOO_SHORT' });
   state.admin = { phone, passHash: hash(password), credVersion: 0, photo: '' }; await save();
-  res.json({ ok: true, token: token({ role: 'admin', cv: 0 }) });
+  res.json({ ok: true, token: token({ role: 'admin', cv: 0 }, sessionDays(req)), ...sessionMeta(req) });
 }));
 app.post('/api/admin/login', (req, res) => {
   const password = req.body && req.body.password;
@@ -511,7 +519,7 @@ app.post('/api/admin/login', (req, res) => {
   if (!password) return res.status(400).json({ error: 'অ্যাডমিন পাসওয়ার্ড দাও।', code: 'PASSWORD_REQUIRED' });
   if (!verify(password, state.admin.passHash))
     return res.status(401).json({ error: 'অ্যাডমিন পাসওয়ার্ড ভুল হয়েছে। ছাত্র PIN নয়, অ্যাডমিন পাসওয়ার্ড দাও। ভুলে গেলে নিচে "পাসওয়ার্ড ভুলে গেছো?" চাপো।', code: 'WRONG_PASSWORD' });
-  res.json({ ok: true, token: token({ role: 'admin', cv: state.admin.credVersion || 0 }) });
+  res.json({ ok: true, token: token({ role: 'admin', cv: state.admin.credVersion || 0 }, sessionDays(req)), ...sessionMeta(req) });
 });
 // Admin password recovery: admin number + ADMIN_SETUP_KEY (server env var
 // only, timing-safe compare, never exposed to the client) + new password
@@ -568,7 +576,7 @@ app.post('/api/admin/change-password', wrap(async (req, res) => {
   state.admin.credVersion = (state.admin.credVersion || 0) + 1; // other sessions die
   state.admin.credUpdatedAt = new Date().toISOString();
   await save();
-  res.json({ ok: true, token: token({ role: 'admin', cv: state.admin.credVersion }) });
+  res.json({ ok: true, token: token({ role: 'admin', cv: state.admin.credVersion }, sessionDays(req)), ...sessionMeta(req) });
 }));
 // Student PIN reset (admin only): the immediate unblock when a student's
 // PIN is rejected. Only the hash changes — status, expiry, payments and

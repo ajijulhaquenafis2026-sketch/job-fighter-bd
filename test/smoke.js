@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v7', 
+  check('manifest + theme-color match splash green, SW cache v8', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v7') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v8') && swText.includes('isCode'));
   const styleCss = await (await fetch(B + '/style.css')).text();
   check('book page-flipping loading overlay (লোড হচ্ছে + aria + finally hide)', 
     appJs.includes('loadingOverlay') && appJs.includes('লোড হচ্ছে') &&
@@ -103,12 +103,12 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     ['.scenic-login','.sl-sky','.sl-pill','.sl-card','.sl-dashed','.sl-wa','.sl-wave',
      '.scenic-login .install-btn','body.login-mode'].every(x => styleCss.includes(x)));
   check('sign-in regression guards (PIN no admin-password autofill, eye, Enter, normalize, timeout, SW network-first code)',
-    appJs.includes('name="student-pin"') && appJs.includes('autocomplete="off"') &&
-    !appJs.includes('autocomplete="current-password"') &&
+    appJs.includes('name="student-pin"') && appJs.includes('autocomplete="current-password"') &&
+    appJs.includes('autocomplete="username"') &&
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v7") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v8") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -237,8 +237,8 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
 
   // ---------- admin login audit: normalization + distinct errors + UI ----------
   check('admin login UI (distinct field, no student-PIN autofill, eye, forgot link, recovery form, PIN reset modal)',
-    appJs.includes('id="adminPassword"') && appJs.includes('name="admin-password"') &&
-    appJs.includes('autocomplete="new-password"') && appJs.includes("$('#adminPassword').value = ''") &&
+    appJs.includes('id="adminPassword"') && appJs.includes('name="password"') && appJs.includes('autocomplete="username"') &&
+    appJs.includes('current-password') && appJs.includes('new-password') &&
     appJs.includes('id="adminPwEye"') && appJs.includes('পাসওয়ার্ড ভুলে গেছো?') &&
     appJs.includes('viewAdminRecovery') && appJs.includes('id="recoverySetupKey"') &&
     appJs.includes('id="recoveryNewPassword"') && appJs.includes('id="recoveryConfirmPassword"') &&
@@ -260,6 +260,24 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   const admNotAdmin = await call('/api/admin/login', { phone: '01812345678', password: 'adminpass' });
   check('admin login non-admin number distinct error', admNotAdmin.status === 401 && admNotAdmin.data.code === 'NOT_ADMIN_NUMBER');
   check('admin login wrong password distinct error', badLogin.data.code === 'WRONG_PASSWORD');
+  // ---------- remember-me: one-click admin entry, 30-day saved session ----------
+  const expOf = tok => JSON.parse(Buffer.from(tok.split('.')[0], 'base64url').toString()).exp;
+  const remLogin = await call('/api/admin/login', { phone: '01760655353', password: 'adminpass', remember: true });
+  const noRemLogin = await call('/api/admin/login', { phone: '01760655353', password: 'adminpass', remember: false });
+  check('admin remember-me token ~30 days, unchecked ~1 day',
+    remLogin.status === 200 && remLogin.data.remember === true &&
+    expOf(remLogin.data.token) - Date.now() > 29 * 864e5 &&
+    noRemLogin.data.remember === false && expOf(noRemLogin.data.token) - Date.now() < 2 * 864e5);
+  const remDash = await call('/api/admin/dashboard', null, remLogin.data.token);
+  check('saved admin session opens dashboard directly (one click, no password)',
+    remDash.status === 200 && !!remDash.data.totals);
+  check('remember-me UI (checked by default, localStorage token, one-click goAdmin, logout clears)',
+    appJs.includes("rememberBoxHTML('adminRemember'") && appJs.includes('মনে রাখো — পাসওয়ার্ড সেভ থাকুক') &&
+    appJs.includes("localStorage.getItem('jf_atoken')") && appJs.includes('saveAdminToken(d.token, remember)') &&
+    appJs.includes('if (aToken) withLoading(() => viewAdmin()') &&
+    appJs.includes('clearAdminToken(); adminTab') &&
+    appJs.includes("rememberBoxHTML('studentRemember'") &&
+    !appJs.includes('jf_admin_password') && styleCss.includes('.remember-row'));
   const stuUnknown = await call('/api/login', { phone: '01312345678', pin: '1234' });
   check('student login unknown number distinct error', stuUnknown.status === 401 && stuUnknown.data.code === 'STUDENT_NOT_FOUND');
   const stuBadFmt = await call('/api/login', { phone: '123', pin: '1234' });

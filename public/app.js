@@ -2,8 +2,30 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 let cfg = { payNumber: '01760655353', price: 100, days: 30, freeLimit: 3, adminSetup: false };
 let me = JSON.parse(localStorage.getItem('jf_student') || 'null');
-let sToken = localStorage.getItem('jf_stoken') || '';
-let aToken = sessionStorage.getItem('jf_atoken') || '';
+let sToken = localStorage.getItem('jf_stoken') || sessionStorage.getItem('jf_stoken') || '';
+let aToken = localStorage.getItem('jf_atoken') || sessionStorage.getItem('jf_atoken') || '';
+// Remember-me sessions: only the signed session token is saved (never the
+// plaintext password/PIN). Remembered = localStorage (survives closing the
+// app, ~30 days); not remembered = sessionStorage only. Logout clears both,
+// so the next অ্যাডমিন লগইন click asks for the password again.
+function saveAdminToken(tok, remember) {
+  aToken = tok || '';
+  localStorage.removeItem('jf_atoken'); sessionStorage.removeItem('jf_atoken');
+  if (aToken) (remember === false ? sessionStorage : localStorage).setItem('jf_atoken', aToken);
+  localStorage.setItem('jf_admin_remember', remember === false ? '0' : '1');
+}
+function clearAdminToken() {
+  aToken = ''; localStorage.removeItem('jf_atoken'); sessionStorage.removeItem('jf_atoken');
+}
+function saveStudentToken(tok, remember) {
+  sToken = tok || '';
+  localStorage.removeItem('jf_stoken'); sessionStorage.removeItem('jf_stoken');
+  if (sToken) (remember === false ? sessionStorage : localStorage).setItem('jf_stoken', sToken);
+  localStorage.setItem('jf_student_remember', remember === false ? '0' : '1');
+}
+function clearStudentToken() { sToken = ''; localStorage.removeItem('jf_stoken'); sessionStorage.removeItem('jf_stoken'); }
+const rememberChecked = id => { const el = document.getElementById(id); return !el || el.checked; };
+const rememberBoxHTML = (id, key) => `<label class="remember-row"><input type="checkbox" id="${id}" ${localStorage.getItem(key) === '0' ? '' : 'checked'}> <span>মনে রাখো — পাসওয়ার্ড সেভ থাকুক (এক ক্লিকে ঢুকতে পারবে)</span></label>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 async function api(path, opts = {}, admin = false) {
@@ -218,14 +240,15 @@ function viewLogin(loginMsg) {
       <div class="sl-field">
         <span class="sl-field-icon">${PHONE_SVG}</span>
         <div><label for="phone">মোবাইল নম্বর</label>
-        <input id="phone" name="student-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX"></div>
+        <input id="phone" name="username" type="tel" inputmode="numeric" autocomplete="username" placeholder="01XXXXXXXXX" value="${esc(me?.phone || '')}"></div>
       </div>
       <div class="sl-field">
         <span class="sl-field-icon">${LOCK_SVG}</span>
         <div><label for="pin">PIN (ছাত্র অ্যাকাউন্টের, অ্যাডমিন পাসওয়ার্ড নয়)</label>
-        <div class="pin-wrap"><input id="pin" name="student-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="আপনার PIN">
+        <div class="pin-wrap"><input id="pin" name="password" type="password" inputmode="numeric" autocomplete="current-password" placeholder="আপনার PIN">
         <button type="button" class="pin-eye" id="pinEye" aria-label="PIN দেখো/লুকাও">👁</button></div></div>
       </div>
+      ${rememberBoxHTML('studentRemember', 'jf_student_remember')}
       <button class="sl-login-btn" id="login"><span class="sl-enter" aria-hidden="true">➜</span> সাইন ইন করুন <span aria-hidden="true">→</span></button>
       <div id="m"></div>
       <div class="sl-divider"><span>অথবা</span></div>
@@ -249,12 +272,12 @@ function viewLogin(loginMsg) {
     const phone = normPhone($('#phone').value), pin = normPin($('#pin').value);
     if (!/^01[3-9]\d{8}$/.test(phone)) { msg('#m', 'সঠিক ১১ সংখ্যার মোবাইল নম্বর দাও (যেমন 017XXXXXXXX)'); return; }
     if (!pin) { msg('#m', 'PIN দাও — অ্যাকাউন্ট খোলার সময় যে ৪–৬ সংখ্যার PIN বানিয়েছিলে'); return; }
-    try { const d = await api('/api/login', { body: { phone, pin } });
-      sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me)); await viewHome();
+    try { const remember = rememberChecked('studentRemember'); const d = await api('/api/login', { body: { phone, pin, remember } });
+      me = d.student; saveStudentToken(d.token, remember); localStorage.setItem('jf_student', JSON.stringify(me)); await viewHome();
     } catch (err) { msg('#m', err.message); }
   }, e.currentTarget);
   $('#goFreeSignup').onclick = viewFreeSignup;
-  $('#goAdmin').onclick = viewAdminLogin;
+  $('#goAdmin').onclick = e => { if (aToken) withLoading(() => viewAdmin(), e.currentTarget); else viewAdminLogin(); };
 }
 // Free account: name + mobile + PIN only. Premium offer appears only inside
 // the app after sign-in (corner button / after the free limit), never here.
@@ -278,8 +301,7 @@ function viewFreeSignup() { document.body.classList.remove('login-mode');
     if (!/^\d{4,6}$/.test(pin)) { msg('#m', 'PIN ৪–৬ সংখ্যার হতে হবে'); return; }
     try {
       const d = await api('/api/free-signup', { body: { name: $('#name').value.trim(), phone, pin } });
-      sToken = d.token; me = d.student;
-      localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me));
+      me = d.student; saveStudentToken(d.token, true); localStorage.setItem('jf_student', JSON.stringify(me));
       await viewHome();
     } catch (err) { msg('#m', err.message); }
   }, e.currentTarget);
@@ -305,7 +327,7 @@ function viewSignup() { document.body.classList.remove('login-mode');
     await withLoading(async () => {
       try { d = await api('/api/signup', { body: { name: $('#name').value.trim(), phone: normPhone($('#phone').value), pin: normPin($('#pin').value),
         method: $('#method').value, sender: normPhone($('#sender').value), trxid: $('#trxid').value.trim() } });
-        sToken = d.token; me = d.student; localStorage.setItem('jf_stoken', sToken); localStorage.setItem('jf_student', JSON.stringify(me));
+        me = d.student; saveStudentToken(d.token, true); localStorage.setItem('jf_student', JSON.stringify(me));
       } catch (err) { msg('#m', err.message); }
     }, e.currentTarget);
     if (d) { alert(d.message); await withLoading(() => viewHome()); }
@@ -349,7 +371,7 @@ function homeSkySVG() {
 async function viewHome() { document.body.classList.remove('login-mode');
   try { me = (await api('/api/me')).student; localStorage.setItem('jf_student', JSON.stringify(me)); }
   catch (e) {
-    if (e && e.status === 401) { sToken = ''; me = null; localStorage.removeItem('jf_stoken'); localStorage.removeItem('jf_student');
+    if (e && e.status === 401) { me = null; clearStudentToken(); localStorage.removeItem('jf_student');
       return viewLogin('সেশন শেষ হয়ে গেছে। আবার নম্বর ও PIN দিয়ে সাইন ইন করো।'); }
     return viewLogin((e && e.message) || 'তথ্য লোড হয়নি। আবার সাইন ইন চাপো।');
   }
@@ -456,7 +478,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
   </div>`;
   if (board) $('#homeBoard').innerHTML = leaderboardHTML(board);
   bindInstall();
-  $('#logout').onclick = () => { sToken = ''; me = null; localStorage.removeItem('jf_stoken'); localStorage.removeItem('jf_student'); viewLogin(); };
+  $('#logout').onclick = () => { me = null; clearStudentToken(); localStorage.removeItem('jf_student'); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
   $('#profileBtn').onclick = viewProfile;
   const premiumCorner = $('#premiumCorner'); if (premiumCorner) premiumCorner.onclick = viewSignup;
@@ -635,21 +657,21 @@ function viewAdminLogin(loginMsg, okMsg) { document.body.classList.remove('admin
   app.innerHTML = `${hero()}<div class="card"><h2 class="center">🔐 অ্যাডমিন ${setup ? 'অ্যাকাউন্ট খুলো' : 'লগইন'}</h2>
     ${setup ? '<p class="muted center">প্রথমবার: নিজের নম্বর ও পাসওয়ার্ড বানিয়ে নাও। পাসওয়ার্ড মনে রেখো।</p>' : ''}
     <label for="adminPhone">অ্যাডমিন মোবাইল নম্বর</label>
-    <input id="adminPhone" name="admin-phone" type="tel" inputmode="numeric" autocomplete="tel" value="${cfg.payNumber}">
+    <input id="adminPhone" name="username" type="tel" inputmode="numeric" autocomplete="username" value="${cfg.payNumber}">
     <label for="adminPassword">অ্যাডমিন পাসওয়ার্ড (ছাত্র PIN নয়)</label>
-    <div class="pin-wrap"><input id="adminPassword" name="admin-password" type="password" autocomplete="new-password" value="">
+    <div class="pin-wrap"><input id="adminPassword" name="password" type="password" autocomplete="${setup ? 'new-password' : 'current-password'}" value="">
     <button type="button" class="pin-eye" id="adminPwEye" aria-label="পাসওয়ার্ড দেখো/লুকাও">👁</button></div>
     ${setup ? `<label for="adminPassword2">পাসওয়ার্ড আবার লিখো</label>
     <div class="pin-wrap"><input id="adminPassword2" name="admin-password-confirm" type="password" autocomplete="new-password" value="">
     <button type="button" class="pin-eye" id="adminPw2Eye" aria-label="পাসওয়ার্ড দেখো/লুকাও">👁</button></div>
     <label for="adminSetupKey">সেটআপ কী (নিজের বানানো সেটআপ শব্দ)</label>
     <input id="adminSetupKey" name="admin-setup-key" type="password" autocomplete="off" value="">` : ''}
+    ${rememberBoxHTML('adminRemember', 'jf_admin_remember')}
     <button id="go">${setup ? 'অ্যাডমিন অ্যাকাউন্ট খুলো' : 'অ্যাডমিন লগইন'}</button><div id="m"></div>
     ${setup ? '' : '<button class="link-btn" id="forgotPw">পাসওয়ার্ড ভুলে গেছো?</button>'}
     <button class="ghost" id="back">← ফিরে যাও</button></div>`;
   // Clear secret fields on open, whatever the browser tried to autofill.
-  $('#adminPassword').value = '';
-  if (setup) { $('#adminPassword2').value = ''; $('#adminSetupKey').value = ''; }
+  if (setup) { $('#adminPassword').value = ''; $('#adminPassword2').value = ''; $('#adminSetupKey').value = ''; }
   bindEye('adminPwEye', 'adminPassword');
   if (setup) bindEye('adminPw2Eye', 'adminPassword2');
   if (okMsg) msg('#m', okMsg, true);
@@ -662,9 +684,10 @@ function viewAdminLogin(loginMsg, okMsg) { document.body.classList.remove('admin
     if (!$('#adminPassword').value) { msg('#m', ADMIN_ERR.PASSWORD_REQUIRED); return; }
     try {
       if (setup && $('#adminPassword').value !== $('#adminPassword2').value) throw new Error(ADMIN_ERR.PASSWORD_MISMATCH);
+      const remember = rememberChecked('adminRemember');
       const d = await api(setup ? '/api/admin/setup' : '/api/admin/login',
-        { body: { phone, password: $('#adminPassword').value, setupKey: setup ? $('#adminSetupKey').value : undefined } }, true);
-      aToken = d.token; sessionStorage.setItem('jf_atoken', aToken); cfg.adminSetup = true; await viewAdmin();
+        { body: { phone, password: $('#adminPassword').value, remember, setupKey: setup ? $('#adminSetupKey').value : undefined } }, true);
+      saveAdminToken(d.token, remember); cfg.adminSetup = true; await viewAdmin();
     } catch (err) {
       if (err && err.code === 'ADMIN_NOT_SETUP') { cfg.adminSetup = false; viewAdminLogin(ADMIN_ERR.ADMIN_NOT_SETUP); return; }
       msg('#m', adminErrMsg(err));
@@ -708,7 +731,7 @@ function viewAdminRecovery() { document.body.classList.remove('admin-mode'); doc
         setupKey: $('#recoverySetupKey').value,
         newPassword: $('#recoveryNewPassword').value,
         confirmPassword: $('#recoveryConfirmPassword').value } }, true);
-      aToken = ''; sessionStorage.removeItem('jf_atoken'); // old sessions invalidated
+      clearAdminToken(); // old sessions invalidated
       viewAdminLogin(null, d.message || 'অ্যাডমিন পাসওয়ার্ড রিসেট হয়েছে ✅ এখন নতুন পাসওয়ার্ড দিয়ে অ্যাডমিন লগইন করো।');
     } catch (err) {
       if (err && err.code === 'ADMIN_NOT_SETUP') { cfg.adminSetup = false; viewAdminLogin(ADMIN_ERR.ADMIN_NOT_SETUP); return; }
@@ -829,7 +852,7 @@ function closePinResetModal() {
 }
 async function viewAdmin() {
   try { adminData = await api('/api/admin/dashboard', {}, true); }
-  catch { return viewAdminLogin(); }
+  catch (e) { if (e && (e.status === 401 || e.status === 403)) clearAdminToken(); return viewAdminLogin(); }
   document.body.classList.remove('login-mode');
   document.body.classList.add('admin-mode');
   const t = adminData.totals;
@@ -970,7 +993,7 @@ async function viewAdmin() {
       <span>গোপনীয়তা নীতি | শর্তাবলী | যোগাযোগ</span>
       <span>Developed with ❤️ for Job Aspirants</span></footer>
   </div>`;
-  $('#out').onclick = () => { aToken = ''; sessionStorage.removeItem('jf_atoken'); adminTab = 'dashboard'; viewLogin(); };
+  $('#out').onclick = () => { clearAdminToken(); adminTab = 'dashboard'; viewLogin(); };
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { adminTab = b.dataset.tab; withLoading(() => viewAdmin(), b); });
   document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { adminTab = b.dataset.goto; withLoading(() => viewAdmin(), b); });
   document.querySelectorAll('[data-approve]').forEach(b => b.onclick = () => withLoading(async () => { try { await api('/api/admin/review', { body: { paymentId: b.dataset.approve, action: 'approve' } }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b));
@@ -1006,8 +1029,8 @@ async function viewAdmin() {
       adminData.admin.photo = ''; viewAdmin(); }
     catch (e) { msg('#admPhotoMsg', e.message); } };
   if ($('#chgPw')) $('#chgPw').onclick = async () => {
-    try { const d = await api('/api/admin/change-password', { body: { oldPassword: $('#oldPw').value, newPassword: $('#newPw').value } }, true);
-      if (d.token) { aToken = d.token; sessionStorage.setItem('jf_atoken', aToken); } // stay signed in; other sessions invalidated
+    try { const d = await api('/api/admin/change-password', { body: { oldPassword: $('#oldPw').value, newPassword: $('#newPw').value, remember: localStorage.getItem('jf_admin_remember') !== '0' } }, true);
+      if (d.token) saveAdminToken(d.token, localStorage.getItem('jf_admin_remember') !== '0'); // stay signed in; other sessions invalidated
       $('#oldPw').value = ''; $('#newPw').value = '';
       msg('#m', 'পাসওয়ার্ড বদলানো হয়েছে ✅', true); }
     catch (e) { msg('#m', e.message); }
