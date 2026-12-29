@@ -189,7 +189,7 @@ function pubStudent(s) {
   const access = examAccess(s);
   return { id: s.id, name: s.name, phone: phoneOk(s.phone) ? normPhone(s.phone) : s.phone, photo: s.photo || '', status: studentStatus(s),
     expiry: s.expiry || null, created: s.created,
-    plan: access.plan, premium: access.premium, freeUsed: access.freeUsed,
+    blocked: !!s.blocked, plan: access.plan, premium: access.premium, freeUsed: access.freeUsed,
     freeLimit: access.freeLimit, freeRemaining: access.freeRemaining };
 }
 // Self-healing merge of duplicate student records for the same number.
@@ -231,6 +231,7 @@ function mergeDuplicateStudents() {
     else if (list.some(s => s.status === 'pending')) primary.status = 'pending';
     else if (list.some(s => s.status === 'free')) primary.status = 'free';
     else primary.status = primary.status || 'free';
+    primary.blocked = list.some(s => s.blocked); // a block survives merging
     primary.freeUsed = Math.max(...list.map(s => Number(s.freeUsed) || 0)); // attempts never regained by merging
     if (!primary.photo) { const w = list.find(s => s.photo); if (w) primary.photo = w.photo; }
     if (!primary.name) { const w = list.find(s => s.name); if (w) primary.name = w.name; }
@@ -347,7 +348,7 @@ const wrap = fn => (req, res) => fn(req, res).catch(e => res.status(500).json({ 
 // the record's credVersion, which invalidates every older token. Tokens
 // issued before this field existed have no cv and count as version 0, so
 // existing sessions keep working until a reset actually happens.
-const needStudent = (req, res) => { const a = auth(req, 'student'); if (!a) { res.status(401).json({ error: 'আবার সাইন ইন করো', code: 'SESSION_INVALID' }); return null; } const sid = (state.mergedInto || {})[a.id] || a.id; const s = state.students.find(x => x.id === sid); if (!s) { res.status(401).json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি', code: 'ACCOUNT_NOT_FOUND' }); return null; } if ((a.cv || 0) !== (s.credVersion || 0)) { res.status(401).json({ error: 'PIN বদলানো হয়েছে। নতুন PIN দিয়ে আবার সাইন ইন করো।', code: 'SESSION_INVALIDATED' }); return null; } return s; };
+const needStudent = (req, res) => { const a = auth(req, 'student'); if (!a) { res.status(401).json({ error: 'আবার সাইন ইন করো', code: 'SESSION_INVALID' }); return null; } const sid = (state.mergedInto || {})[a.id] || a.id; const s = state.students.find(x => x.id === sid); if (!s) { res.status(401).json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি', code: 'ACCOUNT_NOT_FOUND' }); return null; } if (s.blocked) { res.status(403).json({ error: '🚫 তোমার অ্যাকাউন্টটি ব্লক করা হয়েছে। সহায়তার জন্য WhatsApp-এ যোগাযোগ করো।', code: 'ACCOUNT_BLOCKED' }); return null; } if ((a.cv || 0) !== (s.credVersion || 0)) { res.status(401).json({ error: 'PIN বদলানো হয়েছে। নতুন PIN দিয়ে আবার সাইন ইন করো।', code: 'SESSION_INVALIDATED' }); return null; } return s; };
 // Every authenticated admin endpoint goes through needAdmin. A valid
 // STUDENT token gets 403 (never admin data); no/invalid token gets 401.
 // (Setup/recovery are the only unauthenticated admin routes, guarded by
@@ -371,6 +372,8 @@ app.post('/api/free-signup', wrap(async (req, res) => {
   const existing = candidates.find(c => verifyStudentPin(c, pin));
   if (candidates.length && !existing)
     return res.status(400).json({ error: 'এই নম্বরে আগেই অ্যাকাউন্ট আছে; সঠিক PIN দিয়ে সাইন ইন করো। PIN ভুলে গেলে অ্যাডমিনকে বলো PIN রিসেট করে দিতে।', code: 'ACCOUNT_EXISTS_WRONG_PIN' });
+  if (existing && existing.blocked)
+    return res.status(403).json({ error: '🚫 তোমার অ্যাকাউন্টটি ব্লক করা হয়েছে। সহায়তার জন্য WhatsApp-এ যোগাযোগ করো।', code: 'ACCOUNT_BLOCKED' });
   if (existing)
     return res.json({ ok: true, existing: true, token: token({ role: 'student', id: existing.id, cv: existing.credVersion || 0 }, sessionDays(req)),
       student: pubStudent(existing), message: 'এই নম্বরে আগেই অ্যাকাউন্ট ছিল — সাইন ইন হয়ে গেছো ✅' });
@@ -399,6 +402,7 @@ app.post('/api/signup', wrap(async (req, res) => {
   const candidates = findStudentsByPhone(phone);
   let s = candidates.find(c => verifyStudentPin(c, pin));
   if (candidates.length && !s) return res.status(400).json({ error: 'এই নম্বরে অ্যাকাউন্ট আছে; সঠিক PIN দাও বা সাইন ইন করো', code: 'ACCOUNT_EXISTS_WRONG_PIN' });
+  if (s && s.blocked) return res.status(403).json({ error: '🚫 তোমার অ্যাকাউন্টটি ব্লক করা হয়েছে। সহায়তার জন্য WhatsApp-এ যোগাযোগ করো।', code: 'ACCOUNT_BLOCKED' });
   if (!s) { s = { id: id(), name, phone, pinHash: hash(pin), altPinHashes: [], credVersion: 0, photo: '', status: 'pending', freeUsed: 0, expiry: null, created: new Date().toISOString() }; state.students.push(s); }
   s.name = name; s.phone = phone; if (studentStatus(s) !== 'active') s.status = 'pending'; // never demote an active (paid) student
   state.payments.push({ id: id(), studentId: s.id, method, sender, trxid: String(trxid).trim(), amount: PRICE, status: 'pending', created: new Date().toISOString() });
@@ -418,6 +422,7 @@ app.post('/api/login', wrap(async (req, res) => {
       ? 'PIN মিলছে না। ছাত্র অ্যাকাউন্টের PIN দাও (অ্যাডমিন পাসওয়ার্ড নয়)। PIN ভুলে গেলে অ্যাডমিনকে বলো PIN রিসেট করে দিতে।'
       : 'এই নম্বরে ছাত্র অ্যাকাউন্ট পাওয়া যায়নি। আগে অ্যাকাউন্ট খুলো, অথবা নম্বরটা ঠিক আছে কিনা দেখো।',
     code: candidates.length ? 'WRONG_PIN' : 'STUDENT_NOT_FOUND' });
+  if (s.blocked) return res.status(403).json({ error: '🚫 তোমার অ্যাকাউন্টটি ব্লক করা হয়েছে। সহায়তার জন্য WhatsApp-এ যোগাযোগ করো।', code: 'ACCOUNT_BLOCKED' });
   res.json({ ok: true, token: token({ role: 'student', id: s.id, cv: s.credVersion || 0 }, sessionDays(req)), student: pubStudent(s) });
 }));
 app.get('/api/me', (req, res) => { const s = needStudent(req, res); if (s) res.json({ student: pubStudent(s) }); });
@@ -699,6 +704,21 @@ app.post('/api/admin/students/:id/reset-pin', wrap(async (req, res) => {
   await save();
   res.json({ ok: true, student: pubStudent(s), message: 'PIN রিসেট হয়েছে ✅ শিক্ষার্থীকে নতুন PIN জানিয়ে দাও। আগের PIN আর চলবে না।' });
 }));
+// Block / unblock a student (admin only). Blocking only flips a flag:
+// account, PIN, status, expiry, payments and results are all preserved,
+// nothing is ever deleted. A blocked student cannot sign in or use exams
+// (needStudent + login/signup reject with ACCOUNT_BLOCKED) until unblocked.
+app.post('/api/admin/students/:id/block', wrap(async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  const s = state.students.find(x => x.id === req.params.id);
+  if (!s) return res.status(404).json({ error: 'শিক্ষার্থী পাওয়া যায়নি', code: 'STUDENT_NOT_FOUND' });
+  const blocked = (req.body || {}).blocked !== false; // default: block
+  s.blocked = blocked;
+  s.blockedAt = blocked ? new Date().toISOString() : null;
+  await save();
+  res.json({ ok: true, student: pubStudent(s),
+    message: blocked ? '🚫 শিক্ষার্থীকে ব্লক করা হয়েছে। তার সব তথ্য আগের মতোই আছে।' : '✅ শিক্ষার্থীকে আনব্লক করা হয়েছে। এখন আবার সাইন ইন করতে পারবে।' });
+}));
 app.post('/api/admin/profile-photo', async (req, res) => {
   if (!needAdmin(req, res)) return; // admin only; students get 401
   const photo = String((req.body || {}).photo ?? '');
@@ -730,6 +750,7 @@ app.get('/api/admin/dashboard', wrap(async (req, res) => {
       premium: students.filter(s => s.premium).length,
       free: students.filter(s => !s.premium).length,
       expired: students.filter(s => s.status === 'expired').length,
+      blocked: students.filter(s => s.blocked).length,
       incomeTotal: approved.reduce((a, p) => a + p.amount, 0),
       incomeMonth: approved.filter(p => (p.reviewedAt || p.created).startsWith(month)).reduce((a, p) => a + p.amount, 0),
       results: state.results.length,

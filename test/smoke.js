@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v12', 
+  check('manifest + theme-color match splash green, SW cache v13', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v12') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v13') && swText.includes('isCode'));
   check('weekly live-quiz text notice on login + student home', appJs.includes('প্রতি সপ্তাহে') && appJs.includes('শুক্রবার রাত ৮টায়') && appJs.includes('৩ জন বিজয়ী') && appJs.includes('মোবাইল রিচার্জ!') && appJs.includes("liveQuizNoticeHTML('lqn-login')") && appJs.includes("liveQuizNoticeHTML('home-anim')"));
   check('back button on every screen + phone/browser back (pushState/popstate, root-only exit)',
     appJs.includes('data-app-back') && appJs.includes('← পিছনে') &&
@@ -118,7 +118,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v12") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v13") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -318,6 +318,26 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     dashAfterReset.data.totals.results === dashBeforeReset.data.totals.results &&
     dashAfterReset.data.payments.length === dashBeforeReset.data.payments.length &&
     dashAfterReset.data.students.length === dashBeforeReset.data.students.length);
+
+  // ---------- admin block / unblock student ----------
+  const blockPath = '/api/admin/students/' + targetStudent.id + '/block';
+  const stuBlockTry = await call(blockPath, { blocked: true }, newPinLogin.data.token);
+  check('student cannot block (admin only, 403)', stuBlockTry.status === 403);
+  const blockedRes = await call(blockPath, { blocked: true }, setup.data.token);
+  check('admin blocks student, data preserved', blockedRes.status === 200 && blockedRes.data.student.blocked === true && blockedRes.data.student.status === 'active');
+  const blockedLogin = await call('/api/login', { phone: '01812345678', pin: '5678' });
+  check('blocked student cannot login', blockedLogin.status === 403 && blockedLogin.data.code === 'ACCOUNT_BLOCKED');
+  const blockedMe = await call('/api/me', null, newPinLogin.data.token);
+  check('blocked student existing session rejected', blockedMe.status === 403 && blockedMe.data.code === 'ACCOUNT_BLOCKED');
+  const blockedExam = await call('/api/exams/start', { subject: 'gk', count: 10 }, newPinLogin.data.token);
+  check('blocked student cannot start exam', blockedExam.status === 403);
+  const dashBlocked = await call('/api/admin/dashboard', null, setup.data.token);
+  check('dashboard shows blocked badge data + totals', dashBlocked.data.students.find(x => x.id === targetStudent.id).blocked === true && dashBlocked.data.totals.blocked === 1 && dashBlocked.data.totals.results === dashBeforeReset.data.totals.results);
+  const unblockedRes = await call(blockPath, { blocked: false }, setup.data.token);
+  const unblockedLogin = await call('/api/login', { phone: '01812345678', pin: '5678' });
+  check('unblock restores login, status/expiry preserved', unblockedRes.status === 200 && unblockedRes.data.student.blocked === false && unblockedLogin.status === 200 && unblockedLogin.data.student.expiry === expiryBefore);
+  const appJsBlock = require('fs').readFileSync(__dirname + '/../public/app.js', 'utf8');
+  check('admin UI has block/unblock buttons + badge + confirm', appJsBlock.includes('data-block') && appJsBlock.includes('data-unblock') && appJsBlock.includes('🚫 ব্লক') && appJsBlock.includes('✅ আনব্লক') && appJsBlock.includes('/block'));
 
   // ---------- credential preservation: profile edit / re-request / concurrency ----------
   const profileEdit = await call('/api/profile', { name: 'টেস্ট শিক্ষার্থী ২' }, newPinLogin.data.token);

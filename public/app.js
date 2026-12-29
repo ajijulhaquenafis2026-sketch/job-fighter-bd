@@ -1073,10 +1073,10 @@ async function viewAdmin() {
     <input id="search" placeholder="নাম/নম্বর দিয়ে খোঁজো"><div class="adm-table-wrap"><table id="st"><tr><th>নাম</th><th>নম্বর</th><th>প্ল্যান</th><th>অবস্থা</th><th>ফ্রি পরীক্ষা</th><th>মেয়াদ</th><th></th></tr>
     ${adminData.students.map(s => `<tr data-s="${esc(s.name)} ${esc(s.phone)}"><td>${esc(s.name)}</td><td>${esc(s.phone)}</td>
       <td><span class="badge ${s.premium ? 'active' : 'pending'}">${s.premium ? '👑 Premium' : '🆓 Free'}</span></td>
-      <td><span class="badge ${s.status}">${{active:'সক্রিয়',free:'ফ্রি',pending:'পেন্ডিং',rejected:'বাতিল',expired:'মেয়াদ শেষ'}[s.status] || esc(s.status)}</span></td>
+      <td><span class="badge ${s.status}">${{active:'সক্রিয়',free:'ফ্রি',pending:'পেন্ডিং',rejected:'বাতিল',expired:'মেয়াদ শেষ'}[s.status] || esc(s.status)}</span>${s.blocked ? ' <span class="badge blocked">🚫 ব্লক</span>' : ''}</td>
       <td>${bn(s.freeUsed || 0)}/${bn(s.freeLimit || 3)}টি ব্যবহৃত${s.premium ? '' : `<br><span class="muted">বাকি ${bn(s.freeRemaining ?? 0)}টি</span>`}</td>
       <td>${s.expiry ? new Date(s.expiry).toLocaleDateString('bn-BD') : '—'}</td>
-      <td><button class="small" data-reset-pin="${s.id}" data-student-name="${esc(s.name)}" data-student-phone="${esc(s.phone)}">PIN রিসেট</button></td></tr>`).join('') || '<tr><td colspan="7">এখনো কোনো শিক্ষার্থী নেই</td></tr>'}</table></div></section>`;
+      <td><button class="small" data-reset-pin="${s.id}" data-student-name="${esc(s.name)}" data-student-phone="${esc(s.phone)}">PIN রিসেট</button> ${s.blocked ? `<button class="small" data-unblock="${s.id}" data-student-name="${esc(s.name)}">✅ আনব্লক</button>` : `<button class="small red" data-block="${s.id}" data-student-name="${esc(s.name)}">🚫 ব্লক</button>`}</td></tr>`).join('') || '<tr><td colspan="7">এখনো কোনো শিক্ষার্থী নেই</td></tr>'}</table></div></section>`;
   } else if (adminTab === 'exams') {
     body = `<section class="adm-panel"><h3 class="adm-panel-head">📝 পরীক্ষা ও প্রশ্ন</h3>
     <button id="newSet">+ নতুন পরীক্ষা বানাও</button>
@@ -1167,6 +1167,8 @@ async function viewAdmin() {
   document.querySelectorAll('[data-approve]').forEach(b => b.onclick = () => withLoading(async () => { try { await api('/api/admin/review', { body: { paymentId: b.dataset.approve, action: 'approve' } }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b));
   document.querySelectorAll('[data-reject]').forEach(b => b.onclick = () => withLoading(async () => { try { await api('/api/admin/review', { body: { paymentId: b.dataset.reject, action: 'reject' } }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b));
   document.querySelectorAll('[data-reset-pin]').forEach(b => b.onclick = () => openPinResetModal(b.dataset.resetPin, b.dataset.studentName, b.dataset.studentPhone));
+  document.querySelectorAll('[data-block]').forEach(b => b.onclick = () => { if (confirm('🚫 ' + b.dataset.studentName + '-কে ব্লক করবে?\nব্লক থাকলে সে সাইন ইন বা পরীক্ষা দিতে পারবে না। তার সব তথ্য আগের মতোই থাকবে, পরে আনব্লক করা যাবে।')) withLoading(async () => { try { const d = await api('/api/admin/students/' + encodeURIComponent(b.dataset.block) + '/block', { body: { blocked: true } }, true); alert(d.message); await viewAdmin(); } catch (e) { alert(e.message); } }, b); });
+  document.querySelectorAll('[data-unblock]').forEach(b => b.onclick = () => { if (confirm('✅ ' + b.dataset.studentName + '-কে আনব্লক করবে?\nআনব্লক করলে সে আবার সাইন ইন করে পরীক্ষা দিতে পারবে।')) withLoading(async () => { try { const d = await api('/api/admin/students/' + encodeURIComponent(b.dataset.unblock) + '/block', { body: { blocked: false } }, true); alert(d.message); await viewAdmin(); } catch (e) { alert(e.message); } }, b); });
   const search = $('#search');
   if (search) search.oninput = () => document.querySelectorAll('#st tr[data-s]').forEach(r => r.style.display = r.dataset.s.includes(search.value) ? '' : 'none');
   if ($('#newSet')) $('#newSet').onclick = () => setForm(null);
