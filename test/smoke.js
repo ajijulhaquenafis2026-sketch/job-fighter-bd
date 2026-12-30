@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v14', 
+  check('manifest + theme-color match splash green, SW cache v15', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v14') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v15') && swText.includes('isCode'));
   check('weekly live-quiz text notice on login + student home', appJs.includes('প্রতি সপ্তাহে') && appJs.includes('শুক্রবার রাত ৮টায়') && appJs.includes('৩ জন বিজয়ী') && appJs.includes('মোবাইল রিচার্জ!') && appJs.includes("liveQuizNoticeHTML('lqn-login')") && appJs.includes("liveQuizNoticeHTML('home-anim')"));
   check('back button on every screen + phone/browser back (pushState/popstate, root-only exit)',
     appJs.includes('data-app-back') && appJs.includes('← পিছনে') &&
@@ -71,7 +71,23 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes("enterScreen('exam'") && appJs.includes("enterScreen('profile'") &&
     appJs.includes("enterScreen('admin-' + tabNow") && appJs.includes("enterScreen('home'") &&
     appJs.includes("enterScreen('login'") && appJs.includes('পরীক্ষা ছেড়ে হোমে ফিরবে'));
+  check('animated video guide: red button on login + student home, 14 steps, tap animation, play/pause/next/prev/progress',
+    appJs.includes('🎬 ভিডিও গাইড') && appJs.includes('data-video-guide') &&
+    appJs.includes("videoGuideBtnHTML('sl-video-guide')") && appJs.includes("videoGuideBtnHTML('home-anim')") &&
+    appJs.includes('function viewVideoGuide') && appJs.includes('function guideSteps') &&
+    (appJs.match(/\{ icon:/g) || []).length === 14 &&
+    ['ফ্রি অ্যাকাউন্ট খোলো','সাইন ইন করো','হোম পেজ','বিষয় বেছে নাও','সাবমিট','রেজাল্ট আর বিশ্লেষণ',
+     'বিগত সালের প্রশ্ন','শুক্রবারের লাইভ কুইজ','সাপ্তাহিক লিডারবোর্ড','Premium','TrxID','প্রোফাইল আর সাহায্য','WhatsApp']
+      .every(x => appJs.includes(x)) &&
+    appJs.includes('vg-finger') && appJs.includes('vg-ripple') && appJs.includes('id="vgPlay"') &&
+    appJs.includes('id="vgPrev"') && appJs.includes('id="vgNext"') && appJs.includes('vg-progress-bar') &&
+    appJs.includes('data-guide-dot') && appJs.includes('stopGuideTimer') &&
+    appJs.includes("enterScreen('video-guide'"));
   const styleCss = await (await fetch(B + '/style.css')).text();
+  check('video guide styles (red button, phone mockup, tap/ripple keyframes, reduced motion)',
+    ['.video-guide-btn','linear-gradient(135deg,#e11d2e','#b91c1c','.vg-phone','.vg-finger','.vg-ripple',
+     '@keyframes vgFingerTap','@keyframes vgRipple','@keyframes vgStepIn','.vg-progress-bar','.vg-dot.sel','.vg-play']
+      .every(x => styleCss.includes(x)));
   check('back button styles present', styleCss.includes('.back-btn') && styleCss.includes('#navToast'));
   check('live-quiz notice is attractive text only', styleCss.includes('.live-quiz-notice') && styleCss.includes('background-clip:text'));
   check('book page-flipping loading overlay (লোড হচ্ছে + aria + finally hide)', 
@@ -118,7 +134,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v14") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v15") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');

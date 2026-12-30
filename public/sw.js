@@ -4,12 +4,12 @@
 // Code files (html/js/css) are network-first so a deploy can never mix a new
 // page with a stale cached app.js (that mismatch can break sign-in); the
 // cache is only an offline fallback. Icons/manifest stay cache-first.
-const CACHE = 'job-fighter-bd-v14';
+const CACHE = 'job-fighter-bd-v15';
 const SHELL = [
   '/',
   '/index.html',
   '/style.css',
-  '/app.js?v=14',
+  '/app.js?v=15',
   '/logo.js',
   '/manifest.webmanifest?v=3',
   '/icons/icon-144.png?v=2',

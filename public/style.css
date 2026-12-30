@@ -409,3 +409,82 @@ body.login-mode main#app{max-width:480px;padding:0}
 .sh-pastq-text{flex:1;display:flex;flex-direction:column}.sh-pastq-text b{font-size:19px}.sh-pastq-text small{font-size:12.5px;opacity:.92;line-height:1.4}
 
 .badge.blocked{background:#dc2626;color:#fff;font-weight:700}
+
+/* ---------- animated video guide (🎬 ভিডিও গাইড) ---------- */
+.video-guide-btn{background:linear-gradient(135deg,#e11d2e,#b91c1c);color:#fff;font-size:18px;box-shadow:0 8px 22px rgba(225,29,46,.45);animation:vgBtnPulse 1.8s ease-in-out infinite}
+.video-guide-btn:active{transform:scale(.98)}
+.sl-video-guide{margin-top:10px}
+@keyframes vgBtnPulse{0%,100%{box-shadow:0 8px 22px rgba(225,29,46,.45)}50%{box-shadow:0 8px 30px rgba(225,29,46,.8)}}
+.vg-card{overflow:hidden}
+.vg-heading{color:#b91c1c;margin:4px 0}
+.vg-progress{height:10px;background:#fde2e2;border-radius:99px;overflow:hidden;margin:12px 0 16px}
+.vg-progress-bar{height:100%;width:0;background:linear-gradient(90deg,#e11d2e,#ff7a59);border-radius:99px;transition:width .6s ease}
+.vg-step{animation:vgStepIn .55s ease both;text-align:center}
+@keyframes vgStepIn{from{opacity:0;transform:translateX(46px) scale(.97)}to{opacity:1;transform:none}}
+.vg-title{color:#0d5c2e;font-size:22px;margin:16px 0 6px;animation:vgFadeUp .6s .15s ease both}
+.vg-text{font-size:17px;line-height:1.7;color:#234;margin:0 auto;max-width:460px;animation:vgFadeUp .6s .28s ease both}
+@keyframes vgFadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.vg-step-icon{display:inline-block;animation:vgBob 1.6s ease-in-out infinite}
+@keyframes vgBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.vg-phone{width:min(300px,86vw);margin:0 auto;background:#10251a;border-radius:38px;padding:12px 10px 16px;box-shadow:0 18px 44px rgba(13,59,22,.35);animation:vgPhoneIn .6s ease both}
+@keyframes vgPhoneIn{from{opacity:0;transform:translateY(26px) rotate(-1.5deg)}to{opacity:1;transform:none}}
+.vg-notch{width:96px;height:7px;border-radius:99px;background:#2c4a38;margin:0 auto 10px}
+.vg-screen{background:linear-gradient(180deg,#eef9ff,#e8f3e4);border-radius:28px;min-height:340px;padding:20px 16px;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:12px}
+.vg-logo{width:92px;height:92px;object-fit:cover;border-radius:50%;margin:0 auto;box-shadow:0 8px 22px rgba(0,0,0,.25);animation:vgBob 2.2s ease-in-out infinite}
+.vg-appname{font-family:'Baloo Da 2',sans-serif;font-size:28px;font-weight:800;color:#0d5c2e;text-align:center}
+.vg-appname span{color:#d62828}.vg-appname.small{font-size:23px}
+.vg-pill{background:#0d7a3e;color:#fff;font-weight:700;text-align:center;padding:6px;border-radius:6px 18px 6px 18px}
+.vg-field{background:#fff;border:2px solid #b9d8bd;border-radius:14px;padding:9px 13px;text-align:left}
+.vg-field small{display:block;color:#567;font-weight:600}
+.vg-field b{font-size:17px;color:#123}
+.vg-check{font-weight:700;color:#0d5c2e;text-align:center}
+.vg-status{background:#fff;border:2px solid #b9d8bd;border-radius:14px;padding:12px;font-size:17px}
+.vg-tiles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.vg-tiles span{background:#fff;border:2px solid #b9d8bd;border-radius:14px;padding:13px 6px;font-weight:800;color:#0d5c2e}
+.vg-tiles span.sel{background:#0d7a3e;color:#fff;border-color:#0d7a3e;animation:vgPop .5s .4s ease both}
+@keyframes vgPop{0%{transform:scale(.92)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+.vg-counts{display:flex;gap:9px}.vg-counts span{flex:1;background:#fff;border:2px solid #b9d8bd;border-radius:14px;padding:12px;font-weight:800;color:#0d5c2e}
+.vg-counts span.sel{background:#0d7a3e;color:#fff}
+.vg-q{font-size:19px;font-weight:800;color:#123;text-align:left}
+.vg-opts{display:flex;flex-direction:column;gap:8px}
+.vg-opts span{background:#fff;border:2px solid #b9d8bd;border-radius:12px;padding:10px 13px;text-align:left;font-weight:700}
+.vg-opts span.sel{background:#0d7a3e;color:#fff;border-color:#0d7a3e;animation:vgPop .5s .5s ease both}
+.vg-progress-dots{display:flex;gap:8px;justify-content:center}
+.vg-progress-dots span{width:16px;height:16px;border-radius:50%;background:#cfe6d2}
+.vg-progress-dots span.done{background:#16a34a;animation:vgPop .45s ease both}
+.vg-score{font-size:44px;font-weight:800;color:#0d7a3e;animation:vgPop .6s ease both}
+.vg-analysis{display:flex;flex-direction:column;gap:8px;text-align:left}
+.vg-analysis span{background:#fff;border-radius:12px;padding:10px 13px;font-weight:700}
+.vg-analysis .right{color:#0d7a3e}.vg-analysis .wrong{color:#b91c1c}
+.vg-live{background:linear-gradient(135deg,#fff7e0,#ffe3e3);border:2px dashed #e11d2e;border-radius:18px;padding:22px 12px;font-size:20px;line-height:1.7;color:#7a1f1f;animation:vgBob 1.8s ease-in-out infinite}
+.vg-podium{display:flex;align-items:flex-end;justify-content:center;gap:14px;font-size:40px}
+.vg-podium span{display:flex;flex-direction:column;align-items:center;background:#fff;border-radius:16px 16px 0 0;padding:10px 14px;box-shadow:0 6px 16px rgba(13,59,22,.15)}
+.vg-podium small{font-size:17px;font-weight:800;color:#567}
+.vg-podium .p1{padding-bottom:34px;background:#fff7e0;animation:vgBob 1.6s ease-in-out infinite}
+.vg-podium .p2{padding-bottom:18px}.vg-podium .p3{padding-bottom:8px}
+.vg-premium{background:linear-gradient(135deg,#fff7e0,#ffe9a8);border:2px solid #e3b505;border-radius:16px;padding:16px;font-size:19px;color:#7a5a00}
+.vg-profile{display:flex;flex-direction:column;align-items:center;gap:3px;background:#fff;border:2px solid #b9d8bd;border-radius:16px;padding:16px}
+.vg-avatar{font-size:44px}.vg-profile small{color:#567;font-weight:700}
+.vg-slogan{font-family:'Baloo Da 2',sans-serif;font-weight:800;color:#0d5c2e;font-size:19px}
+.vg-tap-wrap{position:relative;display:block;margin-top:4px}
+.vg-tap-target{display:block;border-radius:14px;padding:13px 12px;font-weight:800;font-size:17px;color:#fff;background:#0d7a3e;animation:vgTapPress 1.5s ease-in-out infinite}
+.vg-tap-target.red{background:#d62828}.vg-tap-target.blue{background:#2563eb}
+.vg-tap-target.gold{background:linear-gradient(135deg,#e3b505,#ff9f1c);color:#4a3200}
+.vg-tap-target.wa{background:#25d366}
+@keyframes vgTapPress{0%,55%,100%{transform:scale(1)}70%{transform:scale(.94)}85%{transform:scale(1.02)}}
+.vg-finger{position:absolute;right:16px;bottom:-16px;font-size:38px;z-index:2;filter:drop-shadow(0 4px 6px rgba(0,0,0,.3));animation:vgFingerTap 1.5s ease-in-out infinite;pointer-events:none}
+@keyframes vgFingerTap{0%,55%,100%{transform:translate(0,0) rotate(-8deg)}70%{transform:translate(-4px,-12px) rotate(-8deg) scale(.92)}85%{transform:translate(0,-3px) rotate(-8deg)}}
+.vg-ripple{position:absolute;right:26px;bottom:2px;width:26px;height:26px;border:3px solid rgba(225,29,46,.75);border-radius:50%;z-index:1;animation:vgRipple 1.5s ease-out infinite;pointer-events:none}
+@keyframes vgRipple{0%,55%{transform:scale(.4);opacity:0}70%{opacity:1}100%{transform:scale(2.4);opacity:0}}
+.vg-dots{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:18px 0 4px}
+.vg-dot{width:13px;height:13px;padding:0;margin:0;border-radius:50%;background:#cfe6d2;transition:all .3s}
+.vg-dot.sel{background:#e11d2e;transform:scale(1.35)}
+.vg-controls{display:flex;gap:10px;align-items:stretch;margin-top:12px}
+.vg-controls button{margin:0}
+.vg-nav{flex:1}
+.vg-play{flex:1.2;background:linear-gradient(135deg,#e11d2e,#b91c1c);font-size:18px}
+@media(prefers-reduced-motion:reduce){
+  .video-guide-btn,.vg-step,.vg-title,.vg-text,.vg-step-icon,.vg-phone,.vg-logo,.vg-live,
+  .vg-podium .p1,.vg-tap-target,.vg-finger,.vg-ripple,.vg-tiles span.sel,.vg-opts span.sel,
+  .vg-progress-dots span.done,.vg-score{animation:none}
+}

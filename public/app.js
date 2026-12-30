@@ -251,6 +251,123 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+
+// ---------- animated video guide (🎬 ভিডিও গাইড) ----------
+// Step-by-step animated walkthrough inside the app: a phone mockup per step,
+// a tapping finger + ripple on the element to press, auto-play with
+// play/pause, next/prev, dots and a progress bar. Pure presentation —
+// it never touches accounts, exams or payments.
+const videoGuideBtnHTML = (extraClass = '') =>
+  `<button type="button" class="video-guide-btn ${extraClass}" data-video-guide>🎬 ভিডিও গাইড — কীভাবে ব্যবহার করবে দেখো</button>`;
+let guideTimer = null;
+function stopGuideTimer() { if (guideTimer) { clearInterval(guideTimer); guideTimer = null; } }
+function guideSteps() {
+  const free = bn(cfg.freeLimit || 3), price = bn(cfg.price || 100), days = bn(cfg.days || 30);
+  const mock = (inner) => `<div class="vg-phone"><div class="vg-notch"></div><div class="vg-screen">${inner}</div></div>`;
+  const tap = (label, cls = '') => `<div class="vg-tap-wrap"><span class="vg-ripple"></span><span class="vg-finger" aria-hidden="true">👆</span><span class="vg-tap-target ${cls}">${label}</span></div>`;
+  const field = (label, val) => `<div class="vg-field"><small>${label}</small><b>${val}</b></div>`;
+  return [
+    { icon: '🆓', title: 'ধাপ ১: ফ্রি অ্যাকাউন্ট খোলো',
+      text: `স্বাগতম! প্রথম ${free}টি পরীক্ষা একদম ফ্রি। লগইন পেজে “ফ্রি অ্যাকাউন্ট খুলুন” বাটনে চাপ দাও, কোনো টাকা লাগবে না।`,
+      mock: mock(`${field('মোবাইল নম্বর', '01XXXXXXXXX')}${field('PIN', '••••')}${tap('🆓 ফ্রি অ্যাকাউন্ট খুলুন', 'green')}`) },
+    { icon: '📝', title: 'ধাপ ২: নাম, নম্বর আর PIN দাও',
+      text: 'তোমার নাম, ১১ সংখ্যার মোবাইল নম্বর আর নিজের বানানো ৪–৬ সংখ্যার PIN দাও। PIN-টা মনে রেখো!',
+      mock: mock(`${field('নাম', 'তোমার নাম')}${field('মোবাইল নম্বর', '017XXXXXXXX')}${field('PIN বানাও (৪–৬ সংখ্যা)', '••••')}${tap('ফ্রি অ্যাকাউন্ট খুলুন', 'green')}`) },
+    { icon: '🔐', title: 'ধাপ ৩: সাইন ইন করো',
+      text: 'এরপর থেকে মোবাইল নম্বর আর PIN দিয়ে সাইন ইন করলেই ঢুকতে পারবে। “মনে রাখো”তে টিক রাখলে এক ক্লিকেই ঢুকবে।',
+      mock: mock(`${field('মোবাইল নম্বর', '017XXXXXXXX')}${field('PIN', '••••')}<div class="vg-check">☑ মনে রাখো — পাসওয়ার্ড সেভ থাকুক</div>${tap('➜ সাইন ইন করুন', 'green')}`) },
+    { icon: '🏠', title: 'ধাপ ৪: হোম পেজ',
+      text: `হোমে দেখবে ফ্রি পরীক্ষা কয়টি বাকি, বিষয়ের টাইল, বিগত সালের প্রশ্ন আর লিডারবোর্ড — সব এক জায়গায়।`,
+      mock: mock(`<div class="vg-appname small">Job Fighter <span>BD</span></div><div class="vg-status">ফ্রি পরীক্ষা বাকি: <b>${free}টি</b></div><div class="vg-tiles"><span>📖 বাংলা</span><span>abc ইংরেজি</span><span>🌍 সাধারণ জ্ঞান</span><span>➗ গণিত</span></div>`) },
+    { icon: '🎯', title: 'ধাপ ৫: বিষয় বেছে নাও',
+      text: 'বাংলা, ইংরেজি, সাধারণ জ্ঞান, গণিত — অথবা সব একত্রে মিশ্র পরীক্ষা। পছন্দের টাইলে চাপ দাও।',
+      mock: mock(`<div class="vg-tiles big"><span class="sel">📖 বাংলা ✓</span><span>abc ইংরেজি</span><span>🌍 সাধারণ জ্ঞান</span><span>➗ গণিত</span></div>${tap('🎯 মিশ্র / সব একত্রে', 'red')}`) },
+    { icon: '▶️', title: 'ধাপ ৬: প্রশ্ন সংখ্যা ঠিক করে শুরু',
+      text: '১০, ১৫ বা ২৫টি প্রশ্ন বেছে নাও। চাইলে টাইমার আর নেগেটিভ মার্কিংও চালু করতে পারো। তারপর “পরীক্ষা শুরু করো”।',
+      mock: mock(`<div class="vg-counts"><span class="sel">১০টি</span><span>১৫টি</span><span>২৫টি</span></div><div class="vg-check">☐ টাইমার &nbsp; ☐ নেগেটিভ মার্কিং</div>${tap('পরীক্ষা শুরু করো →', 'green')}`) },
+    { icon: '✔️', title: 'ধাপ ৭: টিক দিয়ে উত্তর দাও',
+      text: 'প্রতি পেজে ৫টি প্রশ্ন। সঠিক উত্তরে টিক দাও, তারপর পরের পেজে যাও।',
+      mock: mock(`<div class="vg-q">১. বাংলাদেশের রাজধানী কোনটি?</div><div class="vg-opts"><span>ক) চট্টগ্রাম</span><span class="sel">খ) ঢাকা ✓</span><span>গ) খুলনা</span><span>ঘ) রাজশাহী</span></div>${tap('পরের পেজ →', 'green')}`) },
+    { icon: '📤', title: 'ধাপ ৮: শেষে একবার সাবমিট',
+      text: 'সব প্রশ্ন শেষ হলে একবারই সাবমিট চাপো — সঙ্গে সঙ্গে রেজাল্ট দেখাবে।',
+      mock: mock(`<div class="vg-q">সব প্রশ্নের উত্তর দেওয়া হয়েছে</div><div class="vg-progress-dots"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span></div>${tap('সাবমিট করো', 'red')}`) },
+    { icon: '📊', title: 'ধাপ ৯: রেজাল্ট আর বিশ্লেষণ',
+      text: 'কত পেলে, কোনটা ভুল হলো, সঠিক উত্তর কী — প্রতিটি প্রশ্নের ব্যাখ্যাসহ বিশ্লেষণ দেখতে পাবে।',
+      mock: mock(`<div class="vg-score">৮/১০ 🎉</div><div class="vg-analysis"><span class="right">✅ সঠিক উত্তর: ঢাকা</span><span class="wrong">❌ তোমার উত্তর ভুল ছিল</span><span>💡 ব্যাখ্যা: ঢাকা বাংলাদেশের রাজধানী।</span></div>`) },
+    { icon: '📚', title: 'ধাপ ১০: বিগত সালের প্রশ্ন',
+      text: 'বিসিএস, ব্যাংক, প্রাথমিক, নিবন্ধন, মন্ত্রণালয়, রেলওয়ে, পুলিশ — বিগত সালের প্রশ্ন উত্তর ও ব্যাখ্যাসহ অনুশীলন করো।',
+      mock: mock(`${tap('📚 বিগত সালের প্রশ্ন', 'blue')}<div class="vg-tiles"><span>বিসিএস</span><span>ব্যাংক</span><span>প্রাথমিক</span><span>পুলিশ</span></div><div class="vg-check">📖 অনুশীলন • উত্তরসহ দেখো</div>`) },
+    { icon: '📢', title: 'ধাপ ১১: শুক্রবারের লাইভ কুইজ',
+      text: 'প্রতি সপ্তাহে শুক্রবার রাত ৮টায় লাইভ কুইজ — ৩ জন বিজয়ী পাবেন মোবাইল রিচার্জ!',
+      mock: mock(`<div class="vg-live">📢 শুক্রবার রাত ৮টা<br><b>লাইভ কুইজ</b><br>🏆 ৩ জন বিজয়ী<br>📱 মোবাইল রিচার্জ!</div>`) },
+    { icon: '🏆', title: 'ধাপ ১২: সাপ্তাহিক লিডারবোর্ড',
+      text: 'পরীক্ষায় পয়েন্ট পেয়ে লিডারবোর্ডে ওপরে ওঠো। প্রথম, দ্বিতীয়, তৃতীয় স্থানে থাকবে মুকুট আর পদক!',
+      mock: mock(`<div class="vg-podium"><span class="p2">🥈<small>২</small></span><span class="p1">👑🥇<small>১</small></span><span class="p3">🥉<small>৩</small></span></div><div class="vg-check">🏆 সাপ্তাহিক লিডারবোর্ড</div>`) },
+    { icon: '👑', title: `ধাপ ১৩: Premium মাত্র ${price} টাকায় ${days} দিন`,
+      text: `ফ্রি পরীক্ষা শেষ হলে Premium নাও: বিকাশ/নগদ Send Money করো ${cfg.payNumber} নম্বরে, তারপর TrxID দিয়ে রিকোয়েস্ট পাঠাও। অ্যাডমিন অ্যাকসেপ্ট করলেই ${days} দিন আনলিমিটেড!`,
+      mock: mock(`<div class="vg-premium">👑 Premium Membership<br><b>${price} টাকা / ${days} দিন</b></div>${field('বিকাশ/নগদ Send Money', cfg.payNumber)}${field('TrxID', '9HX7K2LMNP')}${tap('Premium রিকোয়েস্ট পাঠাও', 'gold')}`) },
+    { icon: '💬', title: 'ধাপ ১৪: প্রোফাইল আর সাহায্য',
+      text: `প্রোফাইলে নাম-ছবি বদলাতে পারো। যেকোনো সমস্যায় WhatsApp করো ${WA_NUMBER} নম্বরে। তোমার স্বপ্ন, আমাদের সমর্থন!`,
+      mock: mock(`<div class="vg-profile"><span class="vg-avatar">👤</span><b>তোমার নাম</b><small>প্রোফাইল এডিট</small></div>${tap('💬 WhatsApp ' + WA_NUMBER, 'wa')}<div class="vg-slogan">তোমার স্বপ্ন আমাদের সমর্থন</div>`) },
+  ];
+}
+function viewVideoGuide() {
+  const backTo = (me && sToken) ? () => viewHome() : () => viewLogin();
+  enterScreen('video-guide', viewVideoGuide, { fallback: backTo, onBack: () => { stopGuideTimer(); return false; } });
+  document.body.classList.remove('login-mode');
+  const steps = guideSteps();
+  let idx = 0, playing = true;
+  const STEP_MS = 4200;
+  app.innerHTML = `${backBarHTML('🎬 ভিডিও গাইড')}<div class="card vg-card">
+    <h2 class="center vg-heading">🎬 ভিডিও গাইড</h2>
+    <p class="muted center">অ্যাপটা কীভাবে ব্যবহার করবে — ধাপে ধাপে দেখো</p>
+    <div class="vg-progress" role="progressbar" aria-label="গাইডের অগ্রগতি" aria-valuemin="1" aria-valuemax="${steps.length}">
+      <div class="vg-progress-bar" id="vgBar"></div></div>
+    <div id="vgStage" aria-live="polite"></div>
+    <div class="vg-dots" id="vgDots">${steps.map((_, i) => `<button type="button" class="vg-dot" data-guide-dot="${i}" aria-label="ধাপ ${bn(i + 1)}"></button>`).join('')}</div>
+    <div class="vg-controls">
+      <button type="button" class="ghost vg-nav" id="vgPrev">⏮ আগের</button>
+      <button type="button" class="vg-play" id="vgPlay" aria-label="চালাও বা থামাও">⏸ থামাও</button>
+      <button type="button" class="ghost vg-nav" id="vgNext">পরের ⏭</button>
+    </div>
+    <p class="muted center" id="vgCount"></p>
+    <button type="button" class="ghost" id="vgClose">← ফিরে যাও</button>
+  </div>`;
+  const stage = $('#vgStage'), bar = $('#vgBar'), count = $('#vgCount'), playBtn = $('#vgPlay');
+  function paint() {
+    const st = steps[idx];
+    stage.innerHTML = `<div class="vg-step" key="${idx}">
+      <div class="vg-visual">${st.mock}</div>
+      <h3 class="vg-title"><span class="vg-step-icon">${st.icon}</span> ${st.title}</h3>
+      <p class="vg-text">${st.text}</p></div>`;
+    bar.style.width = ((idx + 1) / steps.length * 100) + '%';
+    bar.parentElement.setAttribute('aria-valuenow', String(idx + 1));
+    count.textContent = `ধাপ ${bn(idx + 1)} / ${bn(steps.length)}`;
+    document.querySelectorAll('[data-guide-dot]').forEach((d, i) => d.classList.toggle('sel', i === idx));
+    $('#vgPrev').disabled = idx === 0;
+    $('#vgNext').textContent = idx === steps.length - 1 ? 'আবার শুরু ↺' : 'পরের ⏭';
+    playBtn.textContent = playing ? '⏸ থামাও' : '▶ চালাও';
+  }
+  function schedule() {
+    stopGuideTimer();
+    if (!playing) return;
+    guideTimer = setInterval(() => {
+      if (!document.getElementById('vgStage')) { stopGuideTimer(); return; }
+      idx = idx >= steps.length - 1 ? 0 : idx + 1;
+      paint();
+    }, STEP_MS);
+  }
+  $('#vgNext').onclick = () => { idx = idx >= steps.length - 1 ? 0 : idx + 1; paint(); schedule(); };
+  $('#vgPrev').onclick = () => { if (idx > 0) idx--; paint(); schedule(); };
+  playBtn.onclick = () => { playing = !playing; paint(); schedule(); };
+  document.querySelectorAll('[data-guide-dot]').forEach(d => d.onclick = () => { idx = Number(d.dataset.guideDot); paint(); schedule(); });
+  $('#vgClose').onclick = () => { stopGuideTimer(); goBack(); };
+  paint(); schedule();
+}
+function bindVideoGuide() {
+  document.querySelectorAll('[data-video-guide]').forEach(b => b.onclick = () => viewVideoGuide());
+}
+
 // ---------- first page / sign-in ----------
 // Compact scenic login (Ajijul's design image): sky + leaves + Shaheed Minar +
 // Bangladesh flag drawn with inline SVG (no external images), options close
@@ -338,6 +455,7 @@ function viewLogin(loginMsg) {
       <div id="m"></div>
       <div class="sl-divider"><span>অথবা</span></div>
       <button class="sl-dashed" id="goFreeSignup" title="ফ্রি অ্যাকাউন্ট"><span class="sl-coin" aria-hidden="true">🆓</span> ফ্রি অ্যাকাউন্ট খুলুন</button>
+      ${videoGuideBtnHTML('sl-video-guide')}
       <button class="sl-dashed discreet" id="goAdmin"><span class="sl-admin-icon" aria-hidden="true">👤</span> ${aToken ? 'অ্যাডমিন প্যানেল (সেভ করা আছে — এক ক্লিকে ঢুকো)' : 'অ্যাডমিন লগইন'}</button>
       <a class="sl-wa" href="${WA_LINK}" target="_blank" rel="noopener">
         <span class="sl-wa-icon">${WA_SVG}</span>
@@ -348,6 +466,7 @@ function viewLogin(loginMsg) {
     <footer class="sl-footer">${loginFooterSVG()}</footer>
   </div>`;
   bindInstall();
+  bindVideoGuide();
   if (loginMsg) msg('#m', loginMsg);
   $('#pinEye').onclick = () => { const f = $('#pin'); f.type = f.type === 'password' ? 'text' : 'password'; f.focus(); };
   const doLogin = () => $('#login').click();
@@ -530,6 +649,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
       <span aria-hidden="true">📚</span><span class="sh-pastq-text"><b>বিগত সালের প্রশ্ন</b>
       <small>বিসিএস • ব্যাংক • প্রাথমিক • নিবন্ধন • মন্ত্রণালয় • রেলওয়ে • পুলিশ — উত্তর ও ব্যাখ্যাসহ</small></span>
       <span class="sh-mixed-chev" aria-hidden="true">›</span></button>
+    ${videoGuideBtnHTML('home-anim')}
     ${exhausted ? `<section class="sh-card center home-anim" style="--d:.32s">
         <h3>🎯 তোমার ${bn(freeLimit)}টি ফ্রি পরীক্ষা শেষ</h3>
         <p>আরও পরীক্ষা দিতে Premium নাও — আনলিমিটেড সব পরীক্ষা, লাইভ টেস্টসহ।</p>
@@ -569,6 +689,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
   </div>`;
   if (board) $('#homeBoard').innerHTML = leaderboardHTML(board);
   bindInstall();
+  bindVideoGuide();
   $('#logout').onclick = () => { me = null; clearStudentToken(); localStorage.removeItem('jf_student'); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
   $('#profileBtn').onclick = viewProfile;
