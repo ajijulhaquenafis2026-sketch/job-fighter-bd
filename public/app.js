@@ -734,11 +734,11 @@ async function viewHome() { document.body.classList.remove('login-mode');
       <span class="sh-mixed-chev" aria-hidden="true">›</span></button>
     ${videoGuideBtnHTML('home-anim', 'premium')}
     ${shareAppLinkHTML('home-anim')}
-    ${exhausted ? `<section class="sh-card center home-anim" style="--d:.32s">
+    ${exhausted ? `<section class="sh-card center home-anim" id="examOpts" style="--d:.32s">
         <h3>🎯 তোমার ${bn(freeLimit)}টি ফ্রি পরীক্ষা শেষ</h3>
         <p>আরও পরীক্ষা দিতে Premium নাও — আনলিমিটেড সব পরীক্ষা, লাইভ টেস্টসহ।</p>
         <button class="premium-btn big" id="premiumAfterLimit">👑 ${premiumOffer}</button></section>`
-      : `<section class="sh-card sh-exam-opts home-anim" style="--d:.32s">
+      : `<section class="sh-card sh-exam-opts home-anim" id="examOpts" style="--d:.32s">
         <label class="sh-opt-label">প্রশ্ন সংখ্যা</label>
         <div class="count-row">${[10, 15, 25].map(n => `<button class="count-btn" data-count="${n}">${bn(n)}টি</button>`).join('')}</div>
         <div class="sh-checks">
@@ -793,7 +793,17 @@ async function viewHome() { document.body.classList.remove('login-mode');
     document.querySelectorAll('[data-count]').forEach(b => b.classList.toggle('sel', Number(b.dataset.count) === selCount));
     if (start) start.textContent = `${subjNames[selSubject]} পরীক্ষা শুরু করো (${bn(selCount)} প্রশ্ন) →`;
   };
-  document.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => { selSubject = b.dataset.subject; paint(); });
+  // Tapping a subject/mixed tile must visibly do something: select it AND
+  // bring the question-count + start button (or, when the free exams are
+  // finished, the Premium card explaining why) into view. Before this,
+  // tapping "মিশ্র / সব একত্রে" only changed a border below the fold, so
+  // it looked like nothing loaded — especially with free exams exhausted,
+  // when there is no start button at all.
+  document.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => {
+    selSubject = b.dataset.subject; paint();
+    const opts = $('#examOpts');
+    if (opts) opts.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
   document.querySelectorAll('[data-count]').forEach(b => b.onclick = () => { selCount = Number(b.dataset.count); paint(); });
   paint();
   if (start) {
