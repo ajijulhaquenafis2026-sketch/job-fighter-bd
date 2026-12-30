@@ -198,6 +198,54 @@ function waSupportHTML(compact) {
     <a class="wa-btn" href="${WA_LINK}" target="_blank" rel="noopener">${WA_SVG}<span>WhatsApp<br>${WA_NUMBER}</span></a></div>`;
 }
 
+// ---------- app link share/copy (অ্যাপের ভিতরে অ্যাপের লিংক) ----------
+// Ajijul asked (2026-12-30) for the app's own link inside the app so it can
+// be shared/copied easily. Pure presentation: never touches accounts/data.
+const APP_LINK = 'https://job-fighter-bd.vercel.app/';
+function shareAppLinkHTML(extraClass = '') {
+  return `<section class="app-link-share ${extraClass}" aria-label="অ্যাপের লিংক শেয়ার করো">
+    <div class="als-title">🔗 অ্যাপের লিংক শেয়ার করো</div>
+    <a class="als-link" href="${APP_LINK}" target="_blank" rel="noopener">${APP_LINK}</a>
+    <div class="als-btns">
+      <button type="button" class="als-share" data-share-app-link>📤 শেয়ার করো</button>
+      <button type="button" class="als-copy" data-copy-app-link>📋 লিংক কপি করো</button>
+    </div>
+    <div class="als-msg" data-app-link-msg role="status" aria-live="polite"></div>
+  </section>`;
+}
+function bindShareAppLink() {
+  document.querySelectorAll('[data-share-app-link]').forEach(btn => {
+    btn.onclick = async () => {
+      const wrap = btn.closest('.app-link-share');
+      const say = t => { const m = wrap && wrap.querySelector('[data-app-link-msg]'); if (m) m.textContent = t; };
+      const shareData = { title: 'Job Fighter BD', text: 'Job Fighter BD — সরকারি চাকরির প্রস্তুতির অনলাইন মডেল টেস্ট অ্যাপ', url: APP_LINK };
+      if (navigator.share) {
+        try { await navigator.share(shareData); say('শেয়ার করা হয়েছে ✅'); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      // No share sheet (or it failed): fall back to copying the link.
+      const copyBtn = wrap && wrap.querySelector('[data-copy-app-link]');
+      if (copyBtn) copyBtn.click(); else say(APP_LINK);
+    };
+  });
+  document.querySelectorAll('[data-copy-app-link]').forEach(btn => {
+    btn.onclick = async () => {
+      const wrap = btn.closest('.app-link-share');
+      const say = t => { const m = wrap && wrap.querySelector('[data-app-link-msg]'); if (m) m.textContent = t; };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(APP_LINK);
+        else {
+          const ta = document.createElement('textarea');
+          ta.value = APP_LINK; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          document.execCommand('copy'); ta.remove();
+        }
+        say('লিংক কপি হয়েছে ✅ এখন যেখানে খুশি পেস্ট করে পাঠাও');
+      } catch (e) { say('কপি হয়নি — লিংকটা চেপে ধরে কপি করো: ' + APP_LINK); }
+    };
+  });
+}
+
 // ---------- PWA: Add to Home Screen / install ----------
 let deferredInstallPrompt = null;
 let appInstalled = false;
@@ -495,10 +543,12 @@ function viewLogin(loginMsg) {
         <span class="sl-wa-text"><b>হোয়াটসঅ্যাপ সাপোর্ট</b><b>${WA_NUMBER}</b></span>
         <span class="sl-wa-chev" aria-hidden="true">›</span></a>
     </div>
+    ${shareAppLinkHTML('als-login')}
     ${installBtnHTML()}
     <footer class="sl-footer">${loginFooterSVG()}</footer>
   </div>`;
   bindInstall();
+  bindShareAppLink();
   bindVideoGuide();
   if (loginMsg) msg('#m', loginMsg);
   $('#pinEye').onclick = () => { const f = $('#pin'); f.type = f.type === 'password' ? 'text' : 'password'; f.focus(); };
@@ -683,6 +733,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
       <small>বিসিএস • ব্যাংক • প্রাথমিক • নিবন্ধন • মন্ত্রণালয় • রেলওয়ে • পুলিশ — উত্তর ও ব্যাখ্যাসহ</small></span>
       <span class="sh-mixed-chev" aria-hidden="true">›</span></button>
     ${videoGuideBtnHTML('home-anim', 'premium')}
+    ${shareAppLinkHTML('home-anim')}
     ${exhausted ? `<section class="sh-card center home-anim" style="--d:.32s">
         <h3>🎯 তোমার ${bn(freeLimit)}টি ফ্রি পরীক্ষা শেষ</h3>
         <p>আরও পরীক্ষা দিতে Premium নাও — আনলিমিটেড সব পরীক্ষা, লাইভ টেস্টসহ।</p>
@@ -722,6 +773,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
   </div>`;
   if (board) $('#homeBoard').innerHTML = leaderboardHTML(board);
   bindInstall();
+  bindShareAppLink();
   bindVideoGuide();
   $('#logout').onclick = () => { me = null; clearStudentToken(); localStorage.removeItem('jf_student'); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;

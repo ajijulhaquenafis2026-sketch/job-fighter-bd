@@ -59,10 +59,17 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v16', 
+  check('manifest + theme-color match splash green, SW cache v17', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v16') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v17') && swText.includes('isCode'));
+  check('app link share/copy inside app on login + student home (navigator.share + clipboard fallback)',
+    appJs.includes("const APP_LINK = 'https://job-fighter-bd.vercel.app/'") &&
+    appJs.includes('🔗 অ্যাপের লিংক শেয়ার করো') && appJs.includes('data-share-app-link') &&
+    appJs.includes('data-copy-app-link') && appJs.includes('navigator.share') &&
+    appJs.includes('navigator.clipboard.writeText(APP_LINK)') &&
+    appJs.includes("shareAppLinkHTML('als-login')") && appJs.includes("shareAppLinkHTML('home-anim')") &&
+    (appJs.match(/bindShareAppLink\(\);/g) || []).length >= 2);
   check('weekly live-quiz text notice on login + student home', appJs.includes('প্রতি সপ্তাহে') && appJs.includes('শুক্রবার রাত ৮টায়') && appJs.includes('৩ জন বিজয়ী') && appJs.includes('মোবাইল রিচার্জ!') && appJs.includes("liveQuizNoticeHTML('lqn-login')") && appJs.includes("liveQuizNoticeHTML('home-anim')"));
   check('back button on every screen + phone/browser back (pushState/popstate, root-only exit)',
     appJs.includes('data-app-back') && appJs.includes('← পিছনে') &&
@@ -95,6 +102,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
       .every(x => styleCss.includes(x)));
   check('back button styles present', styleCss.includes('.back-btn') && styleCss.includes('#navToast'));
   check('live-quiz notice is attractive text only', styleCss.includes('.live-quiz-notice') && styleCss.includes('background-clip:text'));
+  check('app link share styles present', styleCss.includes('.app-link-share') && styleCss.includes('.als-btns') && styleCss.includes('.als-link'));
   check('book page-flipping loading overlay (লোড হচ্ছে + aria + finally hide)', 
     appJs.includes('loadingOverlay') && appJs.includes('লোড হচ্ছে') &&
     appJs.includes("setAttribute('role', 'status')") && appJs.includes("setAttribute('aria-busy', 'true')") &&
@@ -139,7 +147,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v16") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v17") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');

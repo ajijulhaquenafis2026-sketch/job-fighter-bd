@@ -47,6 +47,18 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 5px;b
 .wa-btn:hover{background:#1eb856}
 .wa-support.compact{padding:10px 12px}.wa-support.compact .wa-btn{padding:8px 12px;font-size:14px}
 
+/* ---------- app link share/copy (অ্যাপের লিংক শেয়ার করো) ---------- */
+.app-link-share{background:rgba(255,255,255,.96);border:2px solid #b9d8bd;border-radius:16px;padding:14px;margin:14px auto;max-width:560px;text-align:center;box-shadow:0 6px 20px rgba(13,59,22,.15)}
+.als-title{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-size:20px;font-weight:800;color:#0d5c2e}
+.als-link{display:block;margin:8px 0 4px;font-weight:700;color:#0d7a3e;word-break:break-all;text-decoration:underline}
+.als-btns{display:flex;gap:10px;margin-top:10px}
+.als-btns button{flex:1;margin:0;font-size:17px}
+.als-share{background:linear-gradient(135deg,#0d7a3e,#1b8a43);box-shadow:0 6px 18px rgba(13,122,62,.35)}
+.als-copy{background:#fff;color:#0d5c2e;border:2px solid #0d7a3e}
+.als-msg{min-height:22px;margin-top:8px;font-weight:700;color:#0d5c2e}
+.scenic-login .app-link-share{margin:14px 0}
+.student-home .app-link-share{margin:14px 0;max-width:none}
+
 /* ---------- Admin panel redesign (dashboard) ---------- */
 body.admin-mode main#app{max-width:1240px;padding:0}
 body.admin-mode .scene{display:none}
