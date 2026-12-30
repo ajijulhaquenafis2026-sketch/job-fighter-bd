@@ -257,10 +257,42 @@ if ('serviceWorker' in navigator) {
 // a tapping finger + ripple on the element to press, auto-play with
 // play/pause, next/prev, dots and a progress bar. Pure presentation —
 // it never touches accounts, exams or payments.
-const videoGuideBtnHTML = (extraClass = '') =>
-  `<button type="button" class="video-guide-btn ${extraClass}" data-video-guide>🎬 ভিডিও গাইড — কীভাবে ব্যবহার করবে দেখো</button>`;
+// Two modes (Ajijul, 2026-12-30): OUTSIDE (login page, before sign-in) the
+// button opens the FULL detail guide (14 steps, whole app). INSIDE (student
+// home, after login) the button opens ONLY the Premium Membership guide —
+// how to take Premium, nothing else.
+const videoGuideBtnHTML = (extraClass = '', mode = 'full') =>
+  `<button type="button" class="video-guide-btn ${extraClass}" data-video-guide="${mode === 'premium' ? 'premium' : 'full'}">${mode === 'premium'
+    ? '🎬 প্রিমিয়াম মেম্বারশিপ নেওয়ার ভিডিও গাইড'
+    : '🎬 ভিডিও গাইড — কীভাবে ব্যবহার করবে দেখো'}</button>`;
 let guideTimer = null;
 function stopGuideTimer() { if (guideTimer) { clearInterval(guideTimer); guideTimer = null; } }
+function premiumGuideSteps() {
+  const price = bn(cfg.price || 100), days = bn(cfg.days || 30);
+  const mock = (inner) => `<div class="vg-phone"><div class="vg-notch"></div><div class="vg-screen">${inner}</div></div>`;
+  const tap = (label, cls = '') => `<div class="vg-tap-wrap"><span class="vg-ripple"></span><span class="vg-finger" aria-hidden="true">👆</span><span class="vg-tap-target ${cls}">${label}</span></div>`;
+  const field = (label, val) => `<div class="vg-field"><small>${label}</small><b>${val}</b></div>`;
+  return [
+    { icon: '👑', title: 'ধাপ ১: Premium বাটনে চাপ দাও',
+      text: `হোম পেজের ওপরে সোনালি “Premium Membership মাত্র ${price} টাকায় ${days} দিন” বাটনে চাপ দাও।`,
+      mock: mock(`<div class="vg-appname small">Job Fighter <span>BD</span></div>${tap(`👑 Premium Membership মাত্র ${price} টাকায় ${days} দিন`, 'gold')}<div class="vg-tiles"><span>📖 বাংলা</span><span>abc ইংরেজি</span><span>🌍 সাধারণ জ্ঞান</span><span>➗ গণিত</span></div>`) },
+    { icon: '💎', title: `ধাপ ২: মাত্র ${price} টাকায় ${days} দিন আনলিমিটেড`,
+      text: `Premium নিলে ${days} দিন আনলিমিটেড সব পরীক্ষা দিতে পারবে — লাইভ টেস্ট আর বিগত সালের সব প্রশ্নসহ।`,
+      mock: mock(`<div class="vg-premium">👑 Premium Membership<br><b>${price} টাকা / ${days} দিন</b><br><small>আনলিমিটেড সব পরীক্ষা</small></div><div class="vg-check">✅ লাইভ টেস্ট &nbsp; ✅ বিগত সালের প্রশ্ন</div>`) },
+    { icon: '📱', title: 'ধাপ ৩: বিকাশ/নগদ Send Money করো',
+      text: `বিকাশ অথবা নগদ থেকে Send Money করো এই নম্বরে: ${cfg.payNumber} — ঠিক ${price} টাকা পাঠাও।`,
+      mock: mock(`${field('বিকাশ/নগদ Send Money', cfg.payNumber)}${field('পরিমাণ', `${price} টাকা`)}${tap('Send Money করো', 'gold')}`) },
+    { icon: '🧾', title: 'ধাপ ৪: TrxID-টা লিখে রাখো',
+      text: 'টাকা পাঠানোর পর SMS-এ একটা TrxID আসবে। ওই TrxID-টা কপি করে রাখো, পরের ধাপে লাগবে।',
+      mock: mock(`<div class="vg-live">📩 টাকা পাঠানো সফল<br><b>TrxID: 9HX7K2LMNP</b><br><small>এই কোডটা লিখে রাখো</small></div>`) },
+    { icon: '📝', title: 'ধাপ ৫: তথ্য দিয়ে রিকোয়েস্ট পাঠাও',
+      text: 'Premium পেজে কোন মাধ্যমে পাঠিয়েছ (বিকাশ/নগদ), যে নম্বর থেকে পাঠিয়েছ আর TrxID দিয়ে “Premium রিকোয়েস্ট পাঠাও” চাপো।',
+      mock: mock(`${field('কোন মাধ্যমে পাঠিয়েছ?', 'bKash')}${field('যে নম্বর থেকে পাঠিয়েছ', '017XXXXXXXX')}${field('TrxID', '9HX7K2LMNP')}${tap('Premium রিকোয়েস্ট পাঠাও', 'gold')}`) },
+    { icon: '⏳', title: 'ধাপ ৬: অ্যাডমিন অ্যাকসেপ্ট করলেই চালু',
+      text: `রিকোয়েস্ট পেন্ডিং থাকবে। অ্যাডমিন যাচাই করে অ্যাকসেপ্ট করলেই তোমার Premium ${days} দিনের জন্য চালু হয়ে যাবে — এক অ্যাকসেপ্টেই পুরো মাস!`,
+      mock: mock(`<div class="vg-live">⏳ রিকোয়েস্ট পেন্ডিং<br><b>অ্যাডমিন অ্যাকসেপ্ট করলেই</b><br>👑 Premium চালু (${days} দিন)</div>`) },
+  ];
+}
 function guideSteps() {
   const free = bn(cfg.freeLimit || 3), price = bn(cfg.price || 100), days = bn(cfg.days || 30);
   const mock = (inner) => `<div class="vg-phone"><div class="vg-notch"></div><div class="vg-screen">${inner}</div></div>`;
@@ -311,16 +343,17 @@ function guideSteps() {
       mock: mock(`<div class="vg-profile"><span class="vg-avatar">👤</span><b>তোমার নাম</b><small>প্রোফাইল এডিট</small></div>${tap('💬 WhatsApp ' + WA_NUMBER, 'wa')}<div class="vg-slogan">তোমার স্বপ্ন আমাদের সমর্থন</div>`) },
   ];
 }
-function viewVideoGuide() {
+function viewVideoGuide(mode = 'full') {
+  const premiumOnly = mode === 'premium';
   const backTo = (me && sToken) ? () => viewHome() : () => viewLogin();
-  enterScreen('video-guide', viewVideoGuide, { fallback: backTo, onBack: () => { stopGuideTimer(); return false; } });
+  enterScreen('video-guide', () => viewVideoGuide(mode), { fallback: backTo, onBack: () => { stopGuideTimer(); return false; } });
   document.body.classList.remove('login-mode');
-  const steps = guideSteps();
+  const steps = premiumOnly ? premiumGuideSteps() : guideSteps();
   let idx = 0, playing = true;
   const STEP_MS = 4200;
-  app.innerHTML = `${backBarHTML('🎬 ভিডিও গাইড')}<div class="card vg-card">
-    <h2 class="center vg-heading">🎬 ভিডিও গাইড</h2>
-    <p class="muted center">অ্যাপটা কীভাবে ব্যবহার করবে — ধাপে ধাপে দেখো</p>
+  app.innerHTML = `${backBarHTML(premiumOnly ? '🎬 প্রিমিয়াম গাইড' : '🎬 ভিডিও গাইড')}<div class="card vg-card">
+    <h2 class="center vg-heading">${premiumOnly ? '🎬 প্রিমিয়াম মেম্বারশিপ গাইড' : '🎬 ভিডিও গাইড'}</h2>
+    <p class="muted center">${premiumOnly ? 'কীভাবে প্রিমিয়াম মেম্বারশিপ নিবে — ধাপে ধাপে দেখো' : 'অ্যাপটা কীভাবে ব্যবহার করবে — ধাপে ধাপে দেখো'}</p>
     <div class="vg-progress" role="progressbar" aria-label="গাইডের অগ্রগতি" aria-valuemin="1" aria-valuemax="${steps.length}">
       <div class="vg-progress-bar" id="vgBar"></div></div>
     <div id="vgStage" aria-live="polite"></div>
@@ -365,7 +398,7 @@ function viewVideoGuide() {
   paint(); schedule();
 }
 function bindVideoGuide() {
-  document.querySelectorAll('[data-video-guide]').forEach(b => b.onclick = () => viewVideoGuide());
+  document.querySelectorAll('[data-video-guide]').forEach(b => b.onclick = () => viewVideoGuide(b.dataset.videoGuide === 'premium' ? 'premium' : 'full'));
 }
 
 // ---------- first page / sign-in ----------
@@ -455,7 +488,7 @@ function viewLogin(loginMsg) {
       <div id="m"></div>
       <div class="sl-divider"><span>অথবা</span></div>
       <button class="sl-dashed" id="goFreeSignup" title="ফ্রি অ্যাকাউন্ট"><span class="sl-coin" aria-hidden="true">🆓</span> ফ্রি অ্যাকাউন্ট খুলুন</button>
-      ${videoGuideBtnHTML('sl-video-guide')}
+      ${videoGuideBtnHTML('sl-video-guide', 'full')}
       <button class="sl-dashed discreet" id="goAdmin"><span class="sl-admin-icon" aria-hidden="true">👤</span> ${aToken ? 'অ্যাডমিন প্যানেল (সেভ করা আছে — এক ক্লিকে ঢুকো)' : 'অ্যাডমিন লগইন'}</button>
       <a class="sl-wa" href="${WA_LINK}" target="_blank" rel="noopener">
         <span class="sl-wa-icon">${WA_SVG}</span>
@@ -649,7 +682,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
       <span aria-hidden="true">📚</span><span class="sh-pastq-text"><b>বিগত সালের প্রশ্ন</b>
       <small>বিসিএস • ব্যাংক • প্রাথমিক • নিবন্ধন • মন্ত্রণালয় • রেলওয়ে • পুলিশ — উত্তর ও ব্যাখ্যাসহ</small></span>
       <span class="sh-mixed-chev" aria-hidden="true">›</span></button>
-    ${videoGuideBtnHTML('home-anim')}
+    ${videoGuideBtnHTML('home-anim', 'premium')}
     ${exhausted ? `<section class="sh-card center home-anim" style="--d:.32s">
         <h3>🎯 তোমার ${bn(freeLimit)}টি ফ্রি পরীক্ষা শেষ</h3>
         <p>আরও পরীক্ষা দিতে Premium নাও — আনলিমিটেড সব পরীক্ষা, লাইভ টেস্টসহ।</p>

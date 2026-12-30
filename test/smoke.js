@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v15', 
+  check('manifest + theme-color match splash green, SW cache v16', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v15') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v16') && swText.includes('isCode'));
   check('weekly live-quiz text notice on login + student home', appJs.includes('প্রতি সপ্তাহে') && appJs.includes('শুক্রবার রাত ৮টায়') && appJs.includes('৩ জন বিজয়ী') && appJs.includes('মোবাইল রিচার্জ!') && appJs.includes("liveQuizNoticeHTML('lqn-login')") && appJs.includes("liveQuizNoticeHTML('home-anim')"));
   check('back button on every screen + phone/browser back (pushState/popstate, root-only exit)',
     appJs.includes('data-app-back') && appJs.includes('← পিছনে') &&
@@ -71,11 +71,16 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes("enterScreen('exam'") && appJs.includes("enterScreen('profile'") &&
     appJs.includes("enterScreen('admin-' + tabNow") && appJs.includes("enterScreen('home'") &&
     appJs.includes("enterScreen('login'") && appJs.includes('পরীক্ষা ছেড়ে হোমে ফিরবে'));
-  check('animated video guide: red button on login + student home, 14 steps, tap animation, play/pause/next/prev/progress',
+  check('animated video guide: login=full 14-step detail, student home=premium-only guide, tap animation, play/pause/next/prev/progress',
     appJs.includes('🎬 ভিডিও গাইড') && appJs.includes('data-video-guide') &&
-    appJs.includes("videoGuideBtnHTML('sl-video-guide')") && appJs.includes("videoGuideBtnHTML('home-anim')") &&
+    appJs.includes("videoGuideBtnHTML('sl-video-guide', 'full')") && appJs.includes("videoGuideBtnHTML('home-anim', 'premium')") &&
+    appJs.includes('🎬 প্রিমিয়াম মেম্বারশিপ নেওয়ার ভিডিও গাইড') &&
     appJs.includes('function viewVideoGuide') && appJs.includes('function guideSteps') &&
-    (appJs.match(/\{ icon:/g) || []).length === 14 &&
+    appJs.includes('function premiumGuideSteps') &&
+    appJs.includes("premiumOnly ? premiumGuideSteps() : guideSteps()") &&
+    (appJs.match(/\{ icon:/g) || []).length === 20 &&
+    ['Premium বাটনে চাপ দাও','Send Money করো','TrxID-টা লিখে রাখো','তথ্য দিয়ে রিকোয়েস্ট পাঠাও','অ্যাডমিন অ্যাকসেপ্ট করলেই চালু','01760655353']
+      .every(x => appJs.includes(x)) &&
     ['ফ্রি অ্যাকাউন্ট খোলো','সাইন ইন করো','হোম পেজ','বিষয় বেছে নাও','সাবমিট','রেজাল্ট আর বিশ্লেষণ',
      'বিগত সালের প্রশ্ন','শুক্রবারের লাইভ কুইজ','সাপ্তাহিক লিডারবোর্ড','Premium','TrxID','প্রোফাইল আর সাহায্য','WhatsApp']
       .every(x => appJs.includes(x)) &&
@@ -134,7 +139,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v15") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v16") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
