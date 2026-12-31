@@ -861,7 +861,9 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     vapidPub.status === 200 && /^[A-Za-z0-9_-]{80,}$/.test(vapidPub.data.publicKey || '') &&
     vapidPub.data.publicKey === vapidPub2.data.publicKey &&
     !JSON.stringify(vapidPub.data).includes('private'));
-  const fakeKeys = require('web-push').generateVAPIDKeys();
+  const _ecdh = require('crypto').createECDH('prime256v1'); _ecdh.generateKeys();
+  const fakeKeys = { publicKey: _ecdh.getPublicKey(null, 'uncompressed').toString('base64url'),
+    privateKey: _ecdh.getPrivateKey().toString('base64url') };
   const fakeSub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-endpoint-123',
     keys: { p256dh: fakeKeys.publicKey, auth: fakeKeys.privateKey } };
   const badSub = await callB(B5, '/api/push/subscribe', { subscription: { endpoint: 'https://evil.example.com/x', keys: fakeSub.keys } }, liveA.data.token);

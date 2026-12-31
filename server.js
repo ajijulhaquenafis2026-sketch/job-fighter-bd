@@ -10,7 +10,6 @@ const BANK = require('./questions');
 const PASTQ = require('./pastq');
 const LIVE_SETS = require('./live-questions'); // prepared daily-live sets by date
 const ICONS = require('./icons'); // PWA icons as base64 text (snapshot push is text-only)
-const webpush = require('web-push'); // Web Push (VAPID) sender
 
 const PORT = process.env.PORT || 3000;
 const SECRET = process.env.APP_SECRET || 'dev-secret-change-me';
@@ -913,6 +912,72 @@ app.post('/api/admin/live-settings', wrap(async (req, res) => {
 }));
 
 
+
+// Web Push sender implemented with Node built-in crypto only (no extra
+// dependency to bundle): VAPID (RFC 8292, ES256 JWT) + aes128gcm payload
+// encryption (RFC 8291). Keys are base64url, same format browsers use.
+const b64u = buf => Buffer.from(buf).toString('base64url');
+const unb64u = str => Buffer.from(String(str), 'base64url');
+function generateVapidKeys() {
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  return { publicKey: b64u(ecdh.getPublicKey(null, 'uncompressed')),
+    privateKey: b64u(ecdh.getPrivateKey()) };
+}
+function hkdfExpand(prk, info, len) {
+  const out = []; let prev = Buffer.alloc(0), counter = 1, total = 0;
+  while (total < len) {
+    prev = crypto.createHmac('sha256', prk)
+      .update(Buffer.concat([prev, info, Buffer.from([counter++])])).digest();
+    out.push(prev); total += prev.length;
+  }
+  return Buffer.concat(out).subarray(0, len);
+}
+const hkdf = (salt, ikm, info, len) =>
+  hkdfExpand(crypto.createHmac('sha256', salt).update(ikm).digest(), info, len);
+function encryptPushPayload(sub, payloadBuf) {
+  const uaPublic = unb64u(sub.keys.p256dh); // 65-byte uncompressed point
+  const authSecret = unb64u(sub.keys.auth);
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const asPublic = ecdh.getPublicKey(null, 'uncompressed');
+  const shared = ecdh.computeSecret(uaPublic);
+  const keyInfo = Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic]);
+  const ikm = hkdf(authSecret, shared, keyInfo, 32);
+  const salt = crypto.randomBytes(16);
+  const cek = hkdf(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = hkdf(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12);
+  const plain = Buffer.concat([payloadBuf, Buffer.from([2])]); // last-record delimiter
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const ct = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, ct]);
+}
+function vapidJwt(endpoint, vapid) {
+  const aud = new URL(endpoint).origin;
+  const head = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const claims = b64u(JSON.stringify({ aud,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: 'mailto:ajijulhaquenafis2026@gmail.com' }));
+  const pub = unb64u(vapid.publicKey);
+  const key = crypto.createPrivateKey({ format: 'jwk', key: {
+    kty: 'EC', crv: 'P-256', x: b64u(pub.subarray(1, 33)),
+    y: b64u(pub.subarray(33, 65)), d: vapid.privateKey } });
+  const sig = crypto.sign('sha256', Buffer.from(head + '.' + claims),
+    { key, dsaEncoding: 'ieee-p1363' });
+  return head + '.' + claims + '.' + b64u(sig);
+}
+async function sendPushNotification(sub, payload, vapid) {
+  const body = encryptPushPayload(sub, Buffer.from(payload));
+  const res = await fetch(sub.endpoint, { method: 'POST',
+    headers: { Authorization: `vapid t=${vapidJwt(sub.endpoint, vapid)}, k=${vapid.publicKey}`,
+      'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
+      TTL: '3600', Urgency: 'high' },
+    body, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) { const e = new Error('push service ' + res.status); e.statusCode = res.status; throw e; }
+  return res.status;
+}
+
 // ---------- Web Push notifications (নোটিফিকেশন) ----------
 // Students opt in from inside the app (button tap + browser Allow); the
 // subscription is stored additively in state.push inside the existing
@@ -932,7 +997,7 @@ function pushState() {
 function ensureVapid() {
   const ps = pushState();
   if (ps.vapid && ps.vapid.publicKey && ps.vapid.privateKey) return false;
-  ps.vapid = webpush.generateVAPIDKeys();
+  ps.vapid = generateVapidKeys();
   return true;
 }
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/,
@@ -952,8 +1017,6 @@ function validSubscription(sub) {
 async function sendPushToAll(title, body, url = '/') {
   const ps = pushState();
   ensureVapid();
-  webpush.setVapidDetails('mailto:ajijulhaquenafis2026@gmail.com',
-    ps.vapid.publicKey, ps.vapid.privateKey);
   const payload = JSON.stringify({ title, body, url, tag: 'job-fighter-bd' });
   const subs = ps.subscriptions.slice();
   let sent = 0, failed = 0;
@@ -961,9 +1024,8 @@ async function sendPushToAll(title, body, url = '/') {
   for (let i = 0; i < subs.length; i += 20) { // small parallel batches
     await Promise.all(subs.slice(i, i + 20).map(async rec => {
       try {
-        await webpush.sendNotification(
-          { endpoint: rec.endpoint, keys: rec.keys }, payload,
-          { TTL: 3600, urgency: 'high', timeout: 15000 });
+        await sendPushNotification(
+          { endpoint: rec.endpoint, keys: rec.keys }, payload, ps.vapid);
         sent++;
       } catch (e) {
         failed++;
@@ -1253,4 +1315,4 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
 const ready = initDb();
 if (require.main === module) ready.then(() => app.listen(PORT, () => console.log('Job Fighter BD চলছে: http://localhost:' + PORT)));
 module.exports = { app, ready,
-  _test: { dailySetFor, liveWindowFor, dhakaDateStr, dailyLeaderboard } };
+  _test: { dailySetFor, liveWindowFor, dhakaDateStr, dailyLeaderboard, generateVapidKeys, encryptPushPayload, vapidJwt } };
