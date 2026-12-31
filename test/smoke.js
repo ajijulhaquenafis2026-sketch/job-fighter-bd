@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v21', 
+  check('manifest + theme-color match splash green, SW cache v22', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v21') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v22') && swText.includes('isCode'));
   check('app link share/copy inside app on login + student home (navigator.share + clipboard fallback)',
     appJs.includes("const APP_LINK = 'https://job-fighter-bd.vercel.app/'") &&
     appJs.includes('🔗 অ্যাপের লিংক শেয়ার করো') && appJs.includes('data-share-app-link') &&
@@ -84,7 +84,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     swText.includes("addEventListener('notificationclick'") && swText.includes('openWindow') &&
     swText.includes('pushsubscriptionchange'));
   check('daily live-exam text notice on login + student home, no recharge prize anywhere',
-    appJs.includes('প্রতিদিন রাত ৮টায়') && appJs.includes('লাইভ পরীক্ষা') &&
+    appJs.includes('প্রতিদিন রাত ৮টা–৯টা') && appJs.includes('লাইভ পরীক্ষা') &&
     appJs.includes('লিডারবোর্ডে') && !appJs.includes('রিচার্জ') && !appJs.includes('শুক্রবার') &&
     appJs.includes("liveQuizNoticeHTML('lqn-login')") && appJs.includes("liveQuizNoticeHTML('home-anim')") &&
     appJs.includes('dailyLiveCardHTML') && appJs.includes("api('/api/live/status')") &&
@@ -110,7 +110,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     ['Premium বাটনে চাপ দাও','Send Money করো','TrxID-টা লিখে রাখো','তথ্য দিয়ে রিকোয়েস্ট পাঠাও','অ্যাডমিন অ্যাকসেপ্ট করলেই চালু','01760655353']
       .every(x => appJs.includes(x)) &&
     ['ফ্রি অ্যাকাউন্ট খোলো','সাইন ইন করো','হোম পেজ','বিষয় বেছে নাও','সাবমিট','রেজাল্ট আর বিশ্লেষণ',
-     'বিগত সালের প্রশ্ন','প্রতিদিন রাত ৮টার লাইভ পরীক্ষা','সাপ্তাহিক লিডারবোর্ড','Premium','TrxID','প্রোফাইল আর সাহায্য','WhatsApp']
+     'বিগত সালের প্রশ্ন','প্রতিদিন রাত ৮টা–৯টা লাইভ পরীক্ষা','সাপ্তাহিক লিডারবোর্ড','Premium','TrxID','প্রোফাইল আর সাহায্য','WhatsApp']
       .every(x => appJs.includes(x)) &&
     appJs.includes('vg-finger') && appJs.includes('vg-ripple') && appJs.includes('id="vgPlay"') &&
     appJs.includes('id="vgPrev"') && appJs.includes('id="vgNext"') && appJs.includes('vg-progress-bar') &&
@@ -169,7 +169,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v21") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v22") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -757,9 +757,9 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     setJan1.length === 25 && setJan1[0].q.includes('অগ্নিবীণা') &&
     overlapN(setDec31, setJan1) === 0 && overlapN(setJan1, setJan2) === 0 &&
     overlapN(setJan2, liveTest.dailySetFor('2027-01-03')) === 0);
-  check('live window is 20:00-20:25 Asia/Dhaka',
+  check('live window is 20:00-21:00 Asia/Dhaka (one full hour to join)',
     new Date(liveTest.liveWindowFor('2026-12-31').startMs).toISOString() === '2026-12-31T14:00:00.000Z' &&
-    liveTest.liveWindowFor('2026-12-31').joinEndMs - liveTest.liveWindowFor('2026-12-31').startMs === 25 * 60e3 &&
+    liveTest.liveWindowFor('2026-12-31').joinEndMs - liveTest.liveWindowFor('2026-12-31').startMs === 60 * 60e3 &&
     liveTest.dhakaDateStr(Date.UTC(2026, 11, 31, 14, 5)) === '2026-12-31');
   // Before 20:00: countdown phase, join refused.
   fs.writeFileSync(path.join(root, 'data.json'),
@@ -899,6 +899,24 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('push unsubscribe removes only that endpoint',
     unsub.status === 200 && unsub.data.subscribers <= 1);
   srvLive.kill(); await wait(300);
+  // 20:50 Dhaka: still inside the one-hour join window (20:00-21:00).
+  fs.writeFileSync(path.join(root, 'data.json'),
+    JSON.stringify({ admin: null, students: [], payments: [], examSets: [], results: [] }));
+  const envLate = { ...process.env, PORT: 3461, APP_SECRET: 'test-secret', ADMIN_SETUP_KEY: 'setup123',
+    JF_TEST_NOW_MS: String(Date.UTC(2026, 11, 31, 14, 50)) }; // 20:50 Dhaka
+  delete envLate.DATABASE_URL;
+  const srvLate = spawn('node', ['server.js'], { cwd: root, env: envLate });
+  await wait(1200);
+  const B6 = 'http://localhost:3461';
+  const lateSu = await callB(B6, '/api/free-signup', { name: 'Late Joiner', phone: '01712345678', pin: '1234' });
+  const lateStatus = await callB(B6, '/api/live/status', null, lateSu.data.token);
+  const lateStart = await callB(B6, '/api/live/start', {}, lateSu.data.token);
+  check('daily live late join 20:50: open until 21:00, own 25 minutes, free untouched',
+    lateStatus.data.phase === 'open' &&
+    lateStatus.data.joinEndsAt === '2026-12-31T15:00:00.000Z' &&
+    lateStart.status === 200 && lateStart.data.questions.length === 25 &&
+    lateStart.data.durationSec === 1500 && lateStart.data.student.freeRemaining === 3);
+  srvLate.kill(); await wait(300);
   try { fs.unlinkSync(path.join(root, 'data.json')); } catch {}
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
   process.exit(fails ? 1 : 0);

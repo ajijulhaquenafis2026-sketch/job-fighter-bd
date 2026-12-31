@@ -712,7 +712,8 @@ app.get('/api/leaderboard', (req, res) => {
 
 
 // ---------- daily live exam (প্রতিদিন রাত ৮টার লাইভ পরীক্ষা) ----------
-// Every day 20:00 Asia/Dhaka: join window 20:00-20:25, 25 questions,
+// Every day 20:00 Asia/Dhaka: join window 20:00-21:00 (one full hour;
+// owner instruction 2026-12-31), 25 questions,
 // 25 minutes, mixed subjects, SAME set for everyone that day (fair
 // leaderboard), one attempt per student per day enforced server-side.
 // It never consumes the 3 free model tests. Access defaults to open for
@@ -735,7 +736,7 @@ function dhakaDateStr(ms) {
 function liveWindowFor(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const startMs = Date.UTC(y, m - 1, d, 20, 0, 0) - DHAKA_OFFSET_MS; // 20:00 Dhaka
-  return { date: dateStr, startMs, joinEndMs: startMs + 25 * 60e3 };
+  return { date: dateStr, startMs, joinEndMs: startMs + 60 * 60e3 };
 }
 function dailyLiveSettings() {
   if (!state.dailyLive || typeof state.dailyLive !== 'object')
@@ -838,20 +839,21 @@ app.post('/api/live/start', wrap(async (req, res) => {
   const today = dhakaDateStr(now);
   const win = liveWindowFor(today);
   if (now < win.startMs)
-    return res.status(403).json({ error: 'লাইভ পরীক্ষা আজ রাত ৮টায় শুরু হবে।', code: 'LIVE_NOT_OPEN',
+    return res.status(403).json({ error: 'লাইভ পরীক্ষা আজ রাত ৮টায় শুরু হবে — রাত ৯টা পর্যন্ত যোগ দেওয়া যাবে।', code: 'LIVE_NOT_OPEN',
       startsAt: new Date(win.startMs).toISOString() });
-  if (now > win.joinEndMs)
-    return res.status(403).json({ error: 'আজকের লাইভ পরীক্ষায় যোগ দেওয়ার সময় শেষ। আগামীকাল রাত ৮টায় আবার হবে।',
-      code: 'LIVE_CLOSED', tomorrowStartsAt: new Date(win.startMs + 864e5).toISOString() });
   const already = state.results.find(r =>
     r.studentId === s.id && r.subject === 'daily-live' && r.liveDate === today);
   if (already)
     return res.status(403).json({ error: 'আজকের লাইভ পরীক্ষা তুমি ইতিমধ্যে দিয়েছো। আগামীকাল রাত ৮টায় আবার দিতে পারবে।',
       code: 'LIVE_ALREADY_DONE' });
   state._staging = state._staging || {};
-  // Resume the same single attempt if the app was closed mid-exam.
+  // Resume the same single attempt if the app was closed mid-exam — even
+  // after 21:00, so a late starter keeps their own 25 minutes.
   const existing = Object.entries(state._staging)
     .find(([, st]) => st.studentId === s.id && st.kind === 'daily-live' && st.liveDate === today);
+  if (!existing && now > win.joinEndMs)
+    return res.status(403).json({ error: 'আজকের লাইভ পরীক্ষায় যোগ দেওয়ার সময় (রাত ৮টা–৯টা) শেষ। আগামীকাল রাত ৮টায় আবার হবে।',
+      code: 'LIVE_CLOSED', tomorrowStartsAt: new Date(win.startMs + 864e5).toISOString() });
   if (existing) {
     const [examId, st] = existing;
     const remainingSec = Math.max(0, Math.round((st.deadlineMs - now) / 1000));
@@ -867,7 +869,7 @@ app.post('/api/live/start', wrap(async (req, res) => {
   s.lastQ = qids; s.lastExamAt = now;
   const examId = id();
   state._staging[examId] = { studentId: s.id, kind: 'daily-live', liveDate: today,
-    title: 'প্রতিদিনের লাইভ পরীক্ষা — রাত ৮টা', subject: 'daily-live',
+    title: 'প্রতিদিনের লাইভ পরীক্ষা — রাত ৮টা–৯টা', subject: 'daily-live',
     questions, qids, created: now, startedAtMs: now, deadlineMs: now + 25 * 60e3 };
   await save(); // freeUsed untouched: live exam never consumes free tests
   res.json({ title: state._staging[examId].title, subject: 'daily-live', examId,
@@ -1114,7 +1116,7 @@ app.get('/api/cron/live-reminder', wrap(async (req, res) => {
     return res.json({ ok: true, skipped: 'outside-window', date: today });
   ps.lastLiveReminderDate = today; // mark first: a retry can never double-send
   const r = await sendPushToAll('🔴 আজ রাত ৮টায় লাইভ পরীক্ষা',
-    'Job Fighter BD-তে আজ রাত ৮টায় লাইভ পরীক্ষা — ২৫ প্রশ্ন, সবার জন্য খোলা। তৈরি থেকো!', '/');
+    'Job Fighter BD-তে আজ রাত ৮টা–৯টার মধ্যে যেকোনো সময় লাইভ পরীক্ষায় যোগ দাও — ২৫ প্রশ্ন, ২৫ মিনিট, সবার জন্য খোলা। তৈরি থেকো!', '/');
   await save();
   res.json({ ok: true, date: today, ...r });
 }));

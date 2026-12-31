@@ -186,7 +186,7 @@ function hero() {
 
 
 // ---------- weekly live-quiz notice (shown on login + student home) ----------
-const liveQuizNoticeHTML = (extraClass = '') => `<p class="live-quiz-notice ${extraClass}" role="note">📢 <strong>প্রতিদিন রাত ৮টায়</strong> লাইভ পরীক্ষা — পরীক্ষা শেষে <strong>লিডারবোর্ডে</strong> দেখো তুমি কত নম্বরে!</p>`;
+const liveQuizNoticeHTML = (extraClass = '') => `<p class="live-quiz-notice ${extraClass}" role="note">📢 <strong>প্রতিদিন রাত ৮টা–৯টা</strong> লাইভ পরীক্ষা — এই এক ঘণ্টার মধ্যে যেকোনো সময় যোগ দাও, পরীক্ষা শেষে <strong>লিডারবোর্ডে</strong> দেখো তুমি কত নম্বরে!</p>`;
 
 // ---------- WhatsApp support (যেকোনো সহযোগিতার জন্য) ----------
 const WA_NUMBER = '01867456666';
@@ -461,9 +461,9 @@ function guideSteps() {
     { icon: '📚', title: 'ধাপ ১০: বিগত সালের প্রশ্ন',
       text: 'বিসিএস, ব্যাংক, প্রাথমিক, নিবন্ধন, মন্ত্রণালয়, রেলওয়ে, পুলিশ — বিগত সালের প্রশ্ন উত্তর ও ব্যাখ্যাসহ অনুশীলন করো।',
       mock: mock(`${tap('📚 বিগত সালের প্রশ্ন', 'blue')}<div class="vg-tiles"><span>বিসিএস</span><span>ব্যাংক</span><span>প্রাথমিক</span><span>পুলিশ</span></div><div class="vg-check">📖 অনুশীলন • উত্তরসহ দেখো</div>`) },
-    { icon: '📢', title: 'ধাপ ১১: প্রতিদিন রাত ৮টার লাইভ পরীক্ষা',
-      text: 'প্রতিদিন রাত ৮টায় লাইভ পরীক্ষা — ২৫ প্রশ্ন, ২৫ মিনিট। শেষে লিডারবোর্ডে দেখবে তুমি কত নম্বরে!',
-      mock: mock(`<div class="vg-live">📢 প্রতিদিন রাত ৮টা<br><b>লাইভ পরীক্ষা</b><br>২৫ প্রশ্ন • ২৫ মিনিট<br>🏆 লিডারবোর্ড</div>`) },
+    { icon: '📢', title: 'ধাপ ১১: প্রতিদিন রাত ৮টা–৯টা লাইভ পরীক্ষা',
+      text: 'প্রতিদিন রাত ৮টা থেকে ৯টার মধ্যে যেকোনো সময় লাইভ পরীক্ষায় যোগ দাও — ২৫ প্রশ্ন, ২৫ মিনিট। শেষে লিডারবোর্ডে দেখবে তুমি কত নম্বরে!',
+      mock: mock(`<div class="vg-live">📢 প্রতিদিন রাত ৮টা–৯টা<br><b>লাইভ পরীক্ষা</b><br>২৫ প্রশ্ন • ২৫ মিনিট<br>🏆 লিডারবোর্ড</div>`) },
     { icon: '🏆', title: 'ধাপ ১২: সাপ্তাহিক লিডারবোর্ড',
       text: 'পরীক্ষায় পয়েন্ট পেয়ে লিডারবোর্ডে ওপরে ওঠো। প্রথম, দ্বিতীয়, তৃতীয় স্থানে থাকবে মুকুট আর পদক!',
       mock: mock(`<div class="vg-podium"><span class="p2">🥈<small>২</small></span><span class="p1">👑🥇<small>১</small></span><span class="p3">🥉<small>৩</small></span></div><div class="vg-check">🏆 সাপ্তাহিক লিডারবোর্ড</div>`) },
@@ -999,23 +999,24 @@ function dailyLiveCardHTML(live) {
   } else if (live.submitted) {
     inner = `<p class="daily-live-sub">✅ আজকের লাইভ পরীক্ষা দেওয়া হয়েছে — তোমার নম্বর <b>${bn(live.myResult.score)}/${bn(live.myResult.total)}</b></p>
       ${dailyLeaderboardHTML(live.leaderboard)}
+      <p class="daily-live-sub">রাত ৯টা পর্যন্ত অন্যরা যোগ দিতে পারবে; দেরিতে শুরু করা শিক্ষার্থীরা শেষ করলেই লিডারবোর্ডে উঠবে — সবার শেষে চূড়ান্ত লিডারবোর্ড।</p>
       <p class="daily-live-sub">পরের লাইভ পরীক্ষা আগামীকাল রাত ৮টায় — বাকি <b data-live-countdown="${live.tomorrowStartsAt}">…</b></p>`;
   } else if (live.phase === 'before') {
-    inner = `<p class="daily-live-sub">আজ রাত ৮টায় শুরু হবে — বাকি <b class="daily-live-count" data-live-countdown="${live.startsAt}">…</b></p>
+    inner = `<p class="daily-live-sub">আজ রাত ৮টায় শুরু হবে, রাত ৯টা পর্যন্ত যোগ দেওয়া যাবে — শুরু হতে বাকি <b class="daily-live-count" data-live-countdown="${live.startsAt}">…</b></p>
       <p class="daily-live-sub">${bn(live.questions)} প্রশ্ন • ${bn(live.durationMin)} মিনিট • ${accessNote} • ফ্রি পরীক্ষা থেকে কাটবে না</p>`;
   } else if (live.phase === 'open') {
-    inner = `<p class="daily-live-sub">🔴 এখন চলছে! যোগ দেওয়ার শেষ সময় রাত ৮টা ২৫ — বাকি <b class="daily-live-count" data-live-countdown="${live.joinEndsAt}">…</b></p>
+    inner = `<p class="daily-live-sub">🔴 এখন চলছে! রাত ৯টা পর্যন্ত যোগ দেওয়া যাবে — যোগ দেওয়ার বাকি <b class="daily-live-count" data-live-countdown="${live.joinEndsAt}">…</b></p>
       <p class="daily-live-sub">${bn(live.questions)} প্রশ্ন • ${bn(live.durationMin)} মিনিট • ${accessNote} • একজন একবারই দিতে পারবে</p>
       ${live.premiumOnly && !live.premium
         ? `<button class="premium-btn big" id="dailyLivePremium">👑 Premium নিয়ে লাইভ পরীক্ষা দাও</button>`
         : `<button class="daily-live-join" id="dailyLiveJoin">🔴 লাইভ পরীক্ষায় যোগ দাও</button>`}
       <div id="dailyLiveMsg"></div>`;
   } else {
-    inner = `<p class="daily-live-sub">আজকের লাইভ পরীক্ষা শেষ। পরেরটা আগামীকাল রাত ৮টায় — বাকি <b data-live-countdown="${live.tomorrowStartsAt}">…</b></p>
+    inner = `<p class="daily-live-sub">আজকের লাইভ পরীক্ষায় যোগ দেওয়ার সময় (রাত ৮টা–৯টা) শেষ। দেরিতে শুরু করা শিক্ষার্থীরা শেষ করলেই লিডারবোর্ডে উঠবে — সবার শেষে চূড়ান্ত লিডারবোর্ড। পরেরটা আগামীকাল রাত ৮টায় — বাকি <b data-live-countdown="${live.tomorrowStartsAt}">…</b></p>
       ${dailyLeaderboardHTML(live.leaderboard)}`;
   }
   return `<section class="sh-card daily-live home-anim" style="--d:.1s">
-    <div class="daily-live-head"><h3>🔴 প্রতিদিন রাত ৮টার লাইভ পরীক্ষা</h3><span>${accessNote}</span></div>
+    <div class="daily-live-head"><h3>🔴 প্রতিদিন রাত ৮টা–৯টা লাইভ পরীক্ষা</h3><span>${accessNote}</span></div>
     ${inner}</section>`;
 }
 function bindDailyLive() {
@@ -1496,7 +1497,7 @@ async function viewAdmin() {
       <td><button class="small" data-reset-pin="${s.id}" data-student-name="${esc(s.name)}" data-student-phone="${esc(s.phone)}">PIN রিসেট</button> ${s.blocked ? `<button class="small" data-unblock="${s.id}" data-student-name="${esc(s.name)}">✅ আনব্লক</button>` : `<button class="small red" data-block="${s.id}" data-student-name="${esc(s.name)}">🚫 ব্লক</button>`}</td></tr>`).join('') || '<tr><td colspan="7">এখনো কোনো শিক্ষার্থী নেই</td></tr>'}</table></div></section>`;
   } else if (adminTab === 'exams') {
     const dl = adminData.dailyLive || { enabled: true, premiumOnly: false, participants: [] };
-    body = `<section class="adm-panel"><h3 class="adm-panel-head">🔴 প্রতিদিন রাত ৮টার লাইভ পরীক্ষা</h3>
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">🔴 প্রতিদিন রাত ৮টা–৯টা লাইভ পরীক্ষা</h3>
     <p class="muted">প্রতিদিন রাত ৮টায় (যোগ দেওয়া ৮:০০–৮:২৫), ২৫ প্রশ্ন, ২৫ মিনিট, সবার একই প্রশ্ন, একজন একবারই। ফ্রি পরীক্ষা থেকে কাটে না।</p>
     <label class="remember-row"><input type="checkbox" id="dailyLiveEnabled" ${dl.enabled ? 'checked' : ''}> <span>লাইভ পরীক্ষা চালু আছে</span></label>
     <label class="remember-row"><input type="checkbox" id="dailyLivePremiumOnly" ${dl.premiumOnly ? 'checked' : ''}> <span>শুধু Premium শিক্ষার্থীরা দিতে পারবে (টিক না দিলে সবার জন্য খোলা)</span></label>
@@ -1519,7 +1520,7 @@ async function viewAdmin() {
       <label for="pushTitle">শিরোনাম</label>
       <input id="pushTitle" value="🔴 আজ রাত ৮টায় লাইভ পরীক্ষা">
       <label for="pushBody">বার্তা</label>
-      <textarea id="pushBody" rows="3">Job Fighter BD-তে আজ রাত ৮টায় লাইভ পরীক্ষা — ২৫ প্রশ্ন, সবার জন্য খোলা। তৈরি থেকো!</textarea>
+      <textarea id="pushBody" rows="3">Job Fighter BD-তে আজ রাত ৮টা–৯টার মধ্যে যেকোনো সময় লাইভ পরীক্ষায় যোগ দাও — ২৫ প্রশ্ন, ২৫ মিনিট, সবার জন্য খোলা। তৈরি থেকো!</textarea>
       <button id="pushSend">🔔 সবাইকে নোটিফিকেশন পাঠাও</button><div id="pushAdminMsg"></div>
       ${pushInfo.lastSent ? `<p class="muted">সর্বশেষ পাঠানো: “${esc(pushInfo.lastSent.title)}” — ${bn(pushInfo.lastSent.sent)}টি সফল, ${bn(pushInfo.lastSent.failed)}টি ব্যর্থ (${new Date(pushInfo.lastSent.at).toLocaleString('bn-BD')})</p>` : ''}
       </section>
