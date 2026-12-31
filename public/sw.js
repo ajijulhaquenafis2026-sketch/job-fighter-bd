@@ -4,12 +4,12 @@
 // Code files (html/js/css) are network-first so a deploy can never mix a new
 // page with a stale cached app.js (that mismatch can break sign-in); the
 // cache is only an offline fallback. Icons/manifest stay cache-first.
-const CACHE = 'job-fighter-bd-v20';
+const CACHE = 'job-fighter-bd-v21';
 const SHELL = [
   '/',
   '/index.html',
   '/style.css',
-  '/app.js?v=19',
+  '/app.js?v=20',
   '/logo.js',
   '/manifest.webmanifest?v=3',
   '/icons/icon-144.png?v=2',
@@ -69,4 +69,50 @@ self.addEventListener('fetch', event => {
       return cached || network;
     })
   );
+});
+
+// ---------- Web Push: notification reaches the phone with app closed ----------
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  const title = data.title || 'Job Fighter BD';
+  const options = {
+    body: data.body || 'নতুন খবর আছে — অ্যাপ খুলে দেখো।',
+    icon: '/icons/icon-192.png?v=2',
+    badge: '/icons/icon-144.png?v=2',
+    tag: data.tag || 'job-fighter-bd',
+    renotify: true,
+    data: { url: data.url || '/' },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      for (const client of list) {
+        if ('focus' in client) { client.navigate(url).catch(() => {}); return client.focus(); }
+      }
+      return clients.openWindow(url);
+    })
+  );
+});
+// Browser rotated the subscription: re-subscribe with the same VAPID key
+// and re-register so notifications keep arriving without student action.
+self.addEventListener('pushsubscriptionchange', event => {
+  event.waitUntil((async () => {
+    try {
+      const r = await fetch('/api/push/public-key');
+      const { publicKey } = await r.json();
+      const pad = '='.repeat((4 - publicKey.length % 4) % 4);
+      const raw = atob((publicKey + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      const key = Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+      const sub = await self.registration.pushManager.subscribe(
+        { userVisibleOnly: true, applicationServerKey: key });
+      await fetch('/api/push/subscribe', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON() }) });
+    } catch {}
+  })());
 });

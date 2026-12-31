@@ -10,6 +10,7 @@ const BANK = require('./questions');
 const PASTQ = require('./pastq');
 const LIVE_SETS = require('./live-questions'); // prepared daily-live sets by date
 const ICONS = require('./icons'); // PWA icons as base64 text (snapshot push is text-only)
+const webpush = require('web-push'); // Web Push (VAPID) sender
 
 const PORT = process.env.PORT || 3000;
 const SECRET = process.env.APP_SECRET || 'dev-secret-change-me';
@@ -17,7 +18,7 @@ const PAY_NUMBER = process.env.PAY_NUMBER || '01760655353';
 const PRICE = 100, DAYS = 30;
 const DATA_FILE = path.join(__dirname, 'data.json');
 
-let state = { admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {}, dailyLive: { enabled: true, premiumOnly: false } };
+let state = { admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {}, dailyLive: { enabled: true, premiumOnly: false }, push: { vapid: null, subscriptions: [], lastLiveReminderDate: null, lastSent: null } };
 let pool = null;
 let txClient = null; // request-scoped Postgres client holding the advisory lock
 // Credential snapshot taken at load/reload time. save() uses it to guarantee a
@@ -63,7 +64,7 @@ async function save() {
 async function reloadState() {
   if (!pool) return false;
   const r = await (txClient || pool).query('SELECT data FROM jf_state WHERE id=1');
-  if (r.rows[0]) state = Object.assign({ admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {}, dailyLive: { enabled: true, premiumOnly: false } }, r.rows[0].data);
+  if (r.rows[0]) state = Object.assign({ admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {}, dailyLive: { enabled: true, premiumOnly: false }, push: { vapid: null, subscriptions: [], lastLiveReminderDate: null, lastSent: null } }, r.rows[0].data);
   snapshotCredentials();
   return mergeDuplicateStudents();
 }
@@ -911,6 +912,151 @@ app.post('/api/admin/live-settings', wrap(async (req, res) => {
   res.json({ ok: true, dailyLive: dailyLiveSettings() });
 }));
 
+
+// ---------- Web Push notifications (নোটিফিকেশন) ----------
+// Students opt in from inside the app (button tap + browser Allow); the
+// subscription is stored additively in state.push inside the existing
+// jf_state blob — no existing account/payment/result is ever touched.
+// VAPID keys are generated once and kept ONLY in the database (the
+// private key is never committed to GitHub or sent to any client; only
+// the public key is served). Dead endpoints (404/410) are pruned on send.
+function pushState() {
+  if (!state.push || typeof state.push !== 'object') state.push = {};
+  if (!Array.isArray(state.push.subscriptions)) state.push.subscriptions = [];
+  if (!('vapid' in state.push)) state.push.vapid = null;
+  if (!('lastLiveReminderDate' in state.push)) state.push.lastLiveReminderDate = null;
+  if (!('lastSent' in state.push)) state.push.lastSent = null;
+  return state.push;
+}
+// Returns true when fresh keys were generated (caller must save()).
+function ensureVapid() {
+  const ps = pushState();
+  if (ps.vapid && ps.vapid.publicKey && ps.vapid.privateKey) return false;
+  ps.vapid = webpush.generateVAPIDKeys();
+  return true;
+}
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/,
+  /^web\.push\.apple\.com$/, /\.notify\.windows\.com$/];
+function validSubscription(sub) {
+  if (!sub || typeof sub !== 'object') return null;
+  const endpoint = String(sub.endpoint || '');
+  if (endpoint.length > 2000) return null;
+  let u; try { u = new URL(endpoint); } catch { return null; }
+  if (u.protocol !== 'https:' || !PUSH_HOSTS.some(rx => rx.test(u.hostname))) return null;
+  const keys = sub.keys || {};
+  const b64 = v => typeof v === 'string' && /^[A-Za-z0-9_-]+={0,2}$/.test(v);
+  if (!b64(keys.p256dh) || keys.p256dh.length < 80 || keys.p256dh.length > 200) return null;
+  if (!b64(keys.auth) || keys.auth.length < 16 || keys.auth.length > 64) return null;
+  return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
+}
+async function sendPushToAll(title, body, url = '/') {
+  const ps = pushState();
+  ensureVapid();
+  webpush.setVapidDetails('mailto:ajijulhaquenafis2026@gmail.com',
+    ps.vapid.publicKey, ps.vapid.privateKey);
+  const payload = JSON.stringify({ title, body, url, tag: 'job-fighter-bd' });
+  const subs = ps.subscriptions.slice();
+  let sent = 0, failed = 0;
+  const dead = new Set();
+  for (let i = 0; i < subs.length; i += 20) { // small parallel batches
+    await Promise.all(subs.slice(i, i + 20).map(async rec => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: rec.endpoint, keys: rec.keys }, payload,
+          { TTL: 3600, urgency: 'high', timeout: 15000 });
+        sent++;
+      } catch (e) {
+        failed++;
+        if (e && (e.statusCode === 404 || e.statusCode === 410)) dead.add(rec.endpoint);
+      }
+    }));
+  }
+  if (dead.size) ps.subscriptions = ps.subscriptions.filter(r => !dead.has(r.endpoint));
+  ps.lastSent = { title, body, at: new Date().toISOString(),
+    sent, failed, pruned: dead.size };
+  return { subscribers: ps.subscriptions.length, sent, failed, pruned: dead.size };
+}
+app.get('/api/push/public-key', wrap(async (req, res) => {
+  if (ensureVapid()) await save(); // first call generates + persists keys
+  res.json({ publicKey: pushState().vapid.publicKey });
+}));
+// Opt-in subscribe. Works signed-in (linked to the student) and from the
+// login page (device-only); deduped by endpoint, so re-tapping never
+// creates duplicates. A blocked student's token is refused.
+app.post('/api/push/subscribe', wrap(async (req, res) => {
+  const sub = validSubscription((req.body || {}).subscription);
+  if (!sub) return res.status(400).json({ error: 'নোটিফিকেশন তথ্য ঠিক নেই। আবার চেষ্টা করো।', code: 'INVALID_SUBSCRIPTION' });
+  let studentId = null;
+  if (auth(req, 'student')) {
+    const s = needStudent(req, res); if (!s) return;
+    studentId = s.id;
+  }
+  const ps = pushState();
+  const existing = ps.subscriptions.find(r => r.endpoint === sub.endpoint);
+  if (existing) {
+    existing.keys = sub.keys;
+    if (studentId) existing.studentId = studentId; // never unlink on anonymous re-subscribe
+    existing.updatedAt = new Date().toISOString();
+  } else {
+    ps.subscriptions.push({ endpoint: sub.endpoint, keys: sub.keys, studentId,
+      createdAt: new Date().toISOString() });
+  }
+  await save();
+  res.json({ ok: true, subscribers: ps.subscriptions.length,
+    message: 'নোটিফিকেশন চালু হয়েছে ✅ অ্যাপ বন্ধ থাকলেও খবর পৌঁছাবে।' });
+}));
+app.post('/api/push/unsubscribe', wrap(async (req, res) => {
+  const endpoint = String((req.body || {}).endpoint || '');
+  if (!endpoint) return res.status(400).json({ error: 'তথ্য ঠিক নেই।', code: 'INVALID_SUBSCRIPTION' });
+  const ps = pushState();
+  ps.subscriptions = ps.subscriptions.filter(r => r.endpoint !== endpoint);
+  await save();
+  res.json({ ok: true, subscribers: ps.subscriptions.length });
+}));
+app.get('/api/admin/push/status', (req, res) => {
+  if (!needAdmin(req, res)) return;
+  const ps = pushState();
+  res.json({ subscribers: ps.subscriptions.length, lastSent: ps.lastSent,
+    lastLiveReminderDate: ps.lastLiveReminderDate });
+});
+app.post('/api/admin/push/send', wrap(async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  const title = String((req.body || {}).title || '').trim().slice(0, 80);
+  const body = String((req.body || {}).body || '').trim().slice(0, 240);
+  if (!title || !body)
+    return res.status(400).json({ error: 'নোটিফিকেশনের শিরোনাম ও বার্তা দুটোই লিখো।', code: 'PUSH_TEXT_REQUIRED' });
+  const r = await sendPushToAll(title, body, '/');
+  await save();
+  res.json({ ok: true, ...r,
+    message: `পাঠানো হয়েছে: ${r.sent}টি সফল, ${r.failed}টি ব্যর্থ।` });
+}));
+// Automatic daily live-exam reminder. Vercel Hobby cron runs once a day
+// sometime within the scheduled hour (UTC), so vercel.json schedules
+// 13:00 UTC = 19:00 Asia/Dhaka and it fires between 19:00-19:59 Dhaka —
+// always before the 20:00 exam, never at an exact minute. Idempotent:
+// one reminder per Dhaka date, only inside the evening window, and not
+// when the owner has turned the daily live exam off.
+app.get('/api/cron/live-reminder', wrap(async (req, res) => {
+  if (process.env.CRON_SECRET &&
+      !secretEquals(String(req.headers.authorization || '').replace('Bearer ', ''), process.env.CRON_SECRET))
+    return res.status(401).json({ error: 'unauthorized' });
+  const now = liveNowMs();
+  const today = dhakaDateStr(now);
+  const win = liveWindowFor(today);
+  const ps = pushState();
+  if (!dailyLiveSettings().enabled)
+    return res.json({ ok: true, skipped: 'live-disabled', date: today });
+  if (ps.lastLiveReminderDate === today)
+    return res.json({ ok: true, skipped: 'already-sent', date: today });
+  if (now < win.startMs - 65 * 60e3 || now > win.startMs)
+    return res.json({ ok: true, skipped: 'outside-window', date: today });
+  ps.lastLiveReminderDate = today; // mark first: a retry can never double-send
+  const r = await sendPushToAll('🔴 আজ রাত ৮টায় লাইভ পরীক্ষা',
+    'Job Fighter BD-তে আজ রাত ৮টায় লাইভ পরীক্ষা — ২৫ প্রশ্ন, সবার জন্য খোলা। তৈরি থেকো!', '/');
+  await save();
+  res.json({ ok: true, date: today, ...r });
+}));
+
 // ---------- admin ----------
 app.post('/api/admin/setup', wrap(async (req, res) => {
   if (state.admin) return res.status(400).json({ error: 'অ্যাডমিন অ্যাকাউন্ট আগেই খোলা আছে; লগইন করো', code: 'ADMIN_ALREADY_SETUP' });
@@ -1069,6 +1215,8 @@ app.get('/api/admin/dashboard', wrap(async (req, res) => {
       participants: dailyLeaderboard(dhakaDateStr(liveNowMs()))
         .map(r => ({ ...r, phone: (state.students.find(x => x.id === r.studentId) || {}).phone || '' })) },
     examSets: state.examSets.map(e => ({ ...e, count: e.questions.length })),
+    push: { subscribers: pushState().subscriptions.length, lastSent: pushState().lastSent,
+      lastLiveReminderDate: pushState().lastLiveReminderDate },
   });
 }));
 app.post('/api/admin/review', async (req, res) => {

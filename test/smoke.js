@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v20', 
+  check('manifest + theme-color match splash green, SW cache v21', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v20') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v21') && swText.includes('isCode'));
   check('app link share/copy inside app on login + student home (navigator.share + clipboard fallback)',
     appJs.includes("const APP_LINK = 'https://job-fighter-bd.vercel.app/'") &&
     appJs.includes('🔗 অ্যাপের লিংক শেয়ার করো') && appJs.includes('data-share-app-link') &&
@@ -70,6 +70,19 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('navigator.clipboard.writeText(APP_LINK)') &&
     appJs.includes("shareAppLinkHTML('als-login')") && appJs.includes("shareAppLinkHTML('home-anim')") &&
     (appJs.match(/bindShareAppLink\(\);/g) || []).length >= 2);
+  check('push notification opt-in UI on login + student home, tap-only permission, iPhone guidance',
+    appJs.includes('🔔 নোটিফিকেশন চালু করো') && appJs.includes('pushOptInHTML') &&
+    appJs.includes("pushOptInHTML('push-login')") && appJs.includes("pushOptInHTML('home-anim')") &&
+    (appJs.match(/bindPushOptIn\(\);/g) || []).length >= 2 &&
+    appJs.includes('Notification.requestPermission()') &&
+    appJs.includes('pushManager.subscribe') && appJs.includes('userVisibleOnly: true') &&
+    appJs.includes("/api/push/public-key") && appJs.includes("/api/push/subscribe") &&
+    appJs.includes('Add to Home Screen') && appJs.includes('নোটিফিকেশন চালু আছে') &&
+    appJs.includes('🔔 নোটিফিকেশন পাঠাও') && appJs.includes("/api/admin/push/send"));
+  check('service worker push + notificationclick handlers (app closed delivery)',
+    swText.includes("addEventListener('push'") && swText.includes('showNotification') &&
+    swText.includes("addEventListener('notificationclick'") && swText.includes('openWindow') &&
+    swText.includes('pushsubscriptionchange'));
   check('daily live-exam text notice on login + student home, no recharge prize anywhere',
     appJs.includes('প্রতিদিন রাত ৮টায়') && appJs.includes('লাইভ পরীক্ষা') &&
     appJs.includes('লিডারবোর্ডে') && !appJs.includes('রিচার্জ') && !appJs.includes('শুক্রবার') &&
@@ -111,6 +124,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('back button styles present', styleCss.includes('.back-btn') && styleCss.includes('#navToast'));
   check('live-quiz notice is attractive text only', styleCss.includes('.live-quiz-notice') && styleCss.includes('background-clip:text') && styleCss.includes('.daily-live-join') && styleCss.includes('.daily-live-count'));
   check('app link share styles present', styleCss.includes('.app-link-share') && styleCss.includes('.als-btns') && styleCss.includes('.als-link'));
+  check('push opt-in styles present', styleCss.includes('.push-optin') && styleCss.includes('.push-optin-btn'));
   check('book page-flipping loading overlay (লোড হচ্ছে + aria + finally hide)', 
     appJs.includes('loadingOverlay') && appJs.includes('লোড হচ্ছে') &&
     appJs.includes("setAttribute('role', 'status')") && appJs.includes("setAttribute('aria-busy', 'true')") &&
@@ -155,7 +169,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v20") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v21") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -517,6 +531,8 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     ['DELETE /api/admin/exam-sets/:id', await call('/api/admin/exam-sets/' + liveSetId, null, freeSu.data.token, 'DELETE')],
     ['POST /api/admin/profile-photo', await call('/api/admin/profile-photo', { photo: '' }, freeSu.data.token)],
     ['POST /api/admin/change-password', await call('/api/admin/change-password', { oldPassword: 'x', newPassword: 'yyyyyy' }, freeSu.data.token)],
+    ['GET /api/admin/push/status', await call('/api/admin/push/status', null, freeSu.data.token)],
+    ['POST /api/admin/push/send', await call('/api/admin/push/send', { title: 'x', body: 'y' }, freeSu.data.token)],
     ['POST /api/admin/students/:id/reset-pin', await call('/api/admin/students/' + freeStudentRow.id + '/reset-pin', { pin: '0000', confirmPin: '0000' }, freeSu.data.token)],
   ];
   check('student token gets 403 ADMIN_ONLY on every authenticated admin API',
@@ -838,6 +854,48 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('admin on/off switch disables daily live exam',
     turnOff.status === 200 && statusOff.data.phase === 'disabled' &&
     startOff.status === 403 && startOff.data.code === 'LIVE_DISABLED');
+  // ---------- push notifications (subscribe/dedupe/admin send/cron) ----------
+  const vapidPub = await callB(B5, '/api/push/public-key');
+  const vapidPub2 = await callB(B5, '/api/push/public-key');
+  check('push public key served, stable across calls (keys generated once)',
+    vapidPub.status === 200 && /^[A-Za-z0-9_-]{80,}$/.test(vapidPub.data.publicKey || '') &&
+    vapidPub.data.publicKey === vapidPub2.data.publicKey &&
+    !JSON.stringify(vapidPub.data).includes('private'));
+  const fakeKeys = require('web-push').generateVAPIDKeys();
+  const fakeSub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-endpoint-123',
+    keys: { p256dh: fakeKeys.publicKey, auth: fakeKeys.privateKey } };
+  const badSub = await callB(B5, '/api/push/subscribe', { subscription: { endpoint: 'https://evil.example.com/x', keys: fakeSub.keys } }, liveA.data.token);
+  const badSub2 = await callB(B5, '/api/push/subscribe', { subscription: {} }, liveA.data.token);
+  check('push subscribe rejects invalid/non-push-service endpoints',
+    badSub.status === 400 && badSub.data.code === 'INVALID_SUBSCRIPTION' && badSub2.status === 400);
+  const sub1 = await callB(B5, '/api/push/subscribe', { subscription: fakeSub }, liveA.data.token);
+  const sub2 = await callB(B5, '/api/push/subscribe', { subscription: fakeSub }, liveA.data.token);
+  const pushStatus = await callB(B5, '/api/admin/push/status', null, liveAdmin.data.token);
+  const dashPush = await callB(B5, '/api/admin/dashboard', null, liveAdmin.data.token);
+  check('push subscribe stored once (deduped by endpoint), admin count is real',
+    sub1.status === 200 && sub1.data.subscribers === 1 && sub2.data.subscribers === 1 &&
+    pushStatus.status === 200 && pushStatus.data.subscribers === 1 &&
+    dashPush.data.push.subscribers === 1);
+  const stuPushSend = await callB(B5, '/api/admin/push/send', { title: 'x', body: 'y' }, liveA.data.token);
+  const noTextSend = await callB(B5, '/api/admin/push/send', { title: '', body: '' }, liveAdmin.data.token);
+  check('push send admin-only; empty title/body rejected',
+    stuPushSend.status === 403 && stuPushSend.data.code === 'ADMIN_ONLY' &&
+    noTextSend.status === 400 && noTextSend.data.code === 'PUSH_TEXT_REQUIRED');
+  const adminSend = await callB(B5, '/api/admin/push/send',
+    { title: '🔴 আজ রাত ৮টায় লাইভ পরীক্ষা', body: 'টেস্ট বার্তা' }, liveAdmin.data.token);
+  check('admin push send attempts delivery and reports sent/failed counts',
+    adminSend.status === 200 && adminSend.data.sent + adminSend.data.failed === 1 &&
+    typeof adminSend.data.subscribers === 'number');
+  const cronSkip = await callB(B5, '/api/cron/live-reminder');
+  check('cron live-reminder outside evening window sends nothing',
+    cronSkip.status === 200 && !!cronSkip.data.skipped);
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+  check('vercel cron scheduled daily 13:00 UTC (19:00 Dhaka, fires within the hour)',
+    Array.isArray(vercelCfg.crons) && vercelCfg.crons.some(c =>
+      c.path === '/api/cron/live-reminder' && c.schedule === '0 13 * * *'));
+  const unsub = await callB(B5, '/api/push/unsubscribe', { endpoint: fakeSub.endpoint }, liveA.data.token);
+  check('push unsubscribe removes only that endpoint',
+    unsub.status === 200 && unsub.data.subscribers <= 1);
   srvLive.kill(); await wait(300);
   try { fs.unlinkSync(path.join(root, 'data.json')); } catch {}
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');

@@ -246,6 +246,90 @@ function bindShareAppLink() {
   });
 }
 
+
+// ---------- push notifications (নোটিফিকেশন চালু করো) ----------
+// Opt-in only: permission is requested ONLY when the student taps the
+// button. Once allowed, notifications reach the phone even when the app
+// is closed (service worker push). Android Chrome works directly;
+// iPhone needs the app added to the home screen first (iOS rule).
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent);
+function pushOptInHTML(extraClass = '') {
+  return `<section class="push-optin ${extraClass}" aria-label="নোটিফিকেশন">
+    <div class="push-optin-title">🔔 নোটিফিকেশন</div>
+    <p class="push-optin-sub">চালু করলে অ্যাপের ভিতরে না ঢুকলেও লাইভ পরীক্ষা ও জরুরি খবর ফোনে পৌঁছাবে।</p>
+    <button type="button" class="push-optin-btn" data-push-btn>🔔 নোটিফিকেশন চালু করো</button>
+    <div class="push-optin-msg" data-push-msg role="status" aria-live="polite"></div>
+  </section>`;
+}
+const urlB64ToUint8 = b64 => {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+};
+async function currentPushSub() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    return await reg.pushManager.getSubscription();
+  } catch { return null; }
+}
+function bindPushOptIn() {
+  document.querySelectorAll('[data-push-btn]').forEach(btn => {
+    const wrap = btn.closest('.push-optin');
+    const say = t => { const m = wrap && wrap.querySelector('[data-push-msg]'); if (m) m.textContent = t; };
+    const paint = async () => {
+      if (!pushSupported()) {
+        btn.textContent = '🔔 নোটিফিকেশন চালু করো';
+        say(isIOS() && !isStandalone()
+          ? 'iPhone-এ নোটিফিকেশন পেতে আগে Safari-র Share (⬆️) → “Add to Home Screen” দিয়ে অ্যাপটা হোম স্ক্রিনে অ্যাড করে সেখান থেকে খুলো, তারপর এই বাটন চাপো।'
+          : 'এই ব্রাউজারে নোটিফিকেশন চলবে না। Chrome ব্রাউজারে অ্যাপটা খুলে চেষ্টা করো।');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        btn.textContent = '🔔 নোটিফিকেশন চালু করো';
+        say('নোটিফিকেশন বন্ধ করা আছে (Block)। ব্রাউজারের সেটিংসে এই সাইটের Notification “Allow” করে আবার চেষ্টা করো।');
+        return;
+      }
+      const sub = await currentPushSub();
+      if (sub && Notification.permission === 'granted') {
+        btn.textContent = '🔕 নোটিফিকেশন বন্ধ করো';
+        say('✅ নোটিফিকেশন চালু আছে — অ্যাপ বন্ধ থাকলেও খবর পৌঁছাবে।');
+      } else {
+        btn.textContent = '🔔 নোটিফিকেশন চালু করো';
+        say('এখনো বন্ধ আছে। বাটন চেপে “Allow” দিলেই চালু হবে।');
+      }
+    };
+    paint();
+    btn.onclick = async () => {
+      if (!pushSupported()) { paint(); return; }
+      btn.disabled = true;
+      try {
+        const existing = await currentPushSub();
+        if (existing && Notification.permission === 'granted') {
+          await api('/api/push/unsubscribe', { body: { endpoint: existing.endpoint } }).catch(() => {});
+          await existing.unsubscribe().catch(() => {});
+          say('নোটিফিকেশন বন্ধ করা হয়েছে।');
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          say('অনুমতি দেওয়া হয়নি, তাই নোটিফিকেশন চালু হয়নি। আবার বাটন চেপে “Allow” দাও।');
+          return;
+        }
+        const reg = await navigator.serviceWorker.ready;
+        const { publicKey } = await api('/api/push/public-key');
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true, applicationServerKey: urlB64ToUint8(publicKey) });
+        const d = await api('/api/push/subscribe', { body: { subscription: sub.toJSON() } });
+        say(d.message || 'নোটিফিকেশন চালু হয়েছে ✅');
+      } catch (e) {
+        say('নোটিফিকেশন চালু করা গেল না। ইন্টারনেট চেক করে আবার চেষ্টা করো।' +
+          (isIOS() && !isStandalone() ? ' iPhone হলে আগে হোম স্ক্রিনে অ্যাড করে সেখান থেকে খুলো।' : ''));
+      } finally { btn.disabled = false; paint(); }
+    };
+  });
+}
+
 // ---------- PWA: Add to Home Screen / install ----------
 let deferredInstallPrompt = null;
 let appInstalled = false;
@@ -544,11 +628,13 @@ function viewLogin(loginMsg) {
         <span class="sl-wa-chev" aria-hidden="true">›</span></a>
     </div>
     ${shareAppLinkHTML('als-login')}
+    ${pushOptInHTML('push-login')}
     ${installBtnHTML()}
     <footer class="sl-footer">${loginFooterSVG()}</footer>
   </div>`;
   bindInstall();
   bindShareAppLink();
+  bindPushOptIn();
   bindVideoGuide();
   if (loginMsg) msg('#m', loginMsg);
   $('#pinEye').onclick = () => { const f = $('#pin'); f.type = f.type === 'password' ? 'text' : 'password'; f.focus(); };
@@ -709,6 +795,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
           <span aria-hidden="true">👑</span> ${premiumOffer}</button>`}
     ${liveQuizNoticeHTML('home-anim')}
     ${dailyLiveCardHTML(dailyLive)}
+    ${pushOptInHTML('home-anim')}
     <section class="sh-status home-anim" style="--d:.12s">
       <div class="sh-status-main">
         <p class="sh-status-line">অবস্থা: <span class="sh-status-pill ${st}">${statusLabel}</span></p>
@@ -777,6 +864,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
   bindDailyLive();
   bindInstall();
   bindShareAppLink();
+  bindPushOptIn();
   bindVideoGuide();
   $('#logout').onclick = () => { me = null; clearStudentToken(); localStorage.removeItem('jf_student'); viewLogin(); };
   $('#statusBtn').onclick = viewStatus;
@@ -1425,7 +1513,17 @@ async function viewAdmin() {
       <button class="small ghost" data-edit="${e.id}">এডিট</button><button class="small red" data-del="${e.id}">মুছো</button></p>`).join('') || '<p>এখনো কোনো পরীক্ষা বানানো হয়নি। বিষয়ভিত্তিক পরীক্ষা (বাংলা/ইংরেজি/সাধারণ জ্ঞান/গণিত/মিশ্র) শিক্ষার্থীরা সরাসরি দিতে পারে।</p>'}
     <div id="setForm"></div></section>`;
   } else if (adminTab === 'notices') {
-    body = `<section class="adm-panel"><h3 class="adm-panel-head">📣 নোটিশ</h3>
+    const pushInfo = adminData.push || { subscribers: 0, lastSent: null };
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">🔔 নোটিফিকেশন পাঠাও</h3>
+      <p class="muted">যেসব শিক্ষার্থী নোটিফিকেশন চালু করেছে, তাদের ফোনে সরাসরি পৌঁছাবে — অ্যাপ বন্ধ থাকলেও। এখন চালু করেছে: <b>${bn(pushInfo.subscribers)} জন</b>। প্রতিদিন সন্ধ্যায় (রাত ৮টার লাইভ পরীক্ষার আগে) স্বয়ংক্রিয় রিমাইন্ডারও যাবে।</p>
+      <label for="pushTitle">শিরোনাম</label>
+      <input id="pushTitle" value="🔴 আজ রাত ৮টায় লাইভ পরীক্ষা">
+      <label for="pushBody">বার্তা</label>
+      <textarea id="pushBody" rows="3">Job Fighter BD-তে আজ রাত ৮টায় লাইভ পরীক্ষা — ২৫ প্রশ্ন, সবার জন্য খোলা। তৈরি থেকো!</textarea>
+      <button id="pushSend">🔔 সবাইকে নোটিফিকেশন পাঠাও</button><div id="pushAdminMsg"></div>
+      ${pushInfo.lastSent ? `<p class="muted">সর্বশেষ পাঠানো: “${esc(pushInfo.lastSent.title)}” — ${bn(pushInfo.lastSent.sent)}টি সফল, ${bn(pushInfo.lastSent.failed)}টি ব্যর্থ (${new Date(pushInfo.lastSent.at).toLocaleString('bn-BD')})</p>` : ''}
+      </section>
+    <section class="adm-panel"><h3 class="adm-panel-head">📣 নোটিশ</h3>
       <ul class="adm-notices">${notices.map(n =>
         `<li><span class="adm-dot"></span><span>${esc(n.text)}</span><time>${n.date.toLocaleDateString('bn-BD')}</time></li>`).join('')}</ul>
       <p class="muted">নোটিশগুলো অ্যাপের আসল অবস্থা থেকে তৈরি হয় — পেন্ডিং রিকোয়েস্ট, লাইভ পরীক্ষা ও অনুমোদিত পেমেন্ট অনুযায়ী বদলায়।</p></section>`;
@@ -1521,6 +1619,16 @@ async function viewAdmin() {
         ? (d.dailyLive.premiumOnly ? 'লাইভ পরীক্ষা চালু, শুধু Premium-দের জন্য।' : 'লাইভ পরীক্ষা চালু, সবার জন্য খোলা।')
         : 'লাইভ পরীক্ষা বন্ধ করা হয়েছে।'), true);
     } catch (err) { msg('#dailyLiveAdminMsg', err.message); }
+  }, e.currentTarget);
+  if ($('#pushSend')) $('#pushSend').onclick = e => withLoading(async () => {
+    const title = $('#pushTitle').value.trim(), bodyText = $('#pushBody').value.trim();
+    if (!title || !bodyText) { msg('#pushAdminMsg', 'শিরোনাম ও বার্তা দুটোই লিখো।'); return; }
+    if (!confirm('সব শিক্ষার্থীকে এই নোটিফিকেশন পাঠাবে?\n\n' + title + '\n' + bodyText)) return;
+    try {
+      const d = await api('/api/admin/push/send', { body: { title, body: bodyText } }, true);
+      msg('#pushAdminMsg', '✅ ' + d.message + ' (মোট চালু: ' + bn(d.subscribers) + ' জন)', true);
+      if (adminData.push) adminData.push.subscribers = d.subscribers;
+    } catch (err) { msg('#pushAdminMsg', err.message); }
   }, e.currentTarget);
   if ($('#newSet')) $('#newSet').onclick = () => setForm(null);
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => setForm(adminData.examSets.find(e => e.id === b.dataset.edit)));
