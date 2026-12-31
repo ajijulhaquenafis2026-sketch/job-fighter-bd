@@ -158,7 +158,9 @@ async function goBack(fromPop = false) {
   return true;
 }
 document.addEventListener('click', e => {
-  if (e.target.closest && e.target.closest('[data-app-back]')) goBack();
+  if (e.target.closest && e.target.closest('[data-app-back]')) { goBack(); return; }
+  const prof = e.target.closest && e.target.closest('[data-student-profile]');
+  if (prof && sToken) { e.preventDefault(); viewPublicProfile(prof.dataset.studentProfile); }
 });
 window.addEventListener('popstate', () => {
   if (navSuppressPop) { navSuppressPop = false; return; }
@@ -185,7 +187,7 @@ function hero() {
 }
 
 
-// ---------- weekly live-quiz notice (shown on login + student home) ----------
+// ---------- daily live-exam notice (shown on login + student home) ----------
 const liveQuizNoticeHTML = (extraClass = '') => `<p class="live-quiz-notice ${extraClass}" role="note">📢 <strong>প্রতিদিন রাত ৮টা–৯টা</strong> লাইভ পরীক্ষা — এই এক ঘণ্টার মধ্যে যেকোনো সময় যোগ দাও, পরীক্ষা শেষে <strong>লিডারবোর্ডে</strong> দেখো তুমি কত নম্বরে!</p>`;
 
 // ---------- WhatsApp support (যেকোনো সহযোগিতার জন্য) ----------
@@ -464,9 +466,9 @@ function guideSteps() {
     { icon: '📢', title: 'ধাপ ১১: প্রতিদিন রাত ৮টা–৯টা লাইভ পরীক্ষা',
       text: 'প্রতিদিন রাত ৮টা থেকে ৯টার মধ্যে যেকোনো সময় লাইভ পরীক্ষায় যোগ দাও — ২৫ প্রশ্ন, ২৫ মিনিট। শেষে লিডারবোর্ডে দেখবে তুমি কত নম্বরে!',
       mock: mock(`<div class="vg-live">📢 প্রতিদিন রাত ৮টা–৯টা<br><b>লাইভ পরীক্ষা</b><br>২৫ প্রশ্ন • ২৫ মিনিট<br>🏆 লিডারবোর্ড</div>`) },
-    { icon: '🏆', title: 'ধাপ ১২: সাপ্তাহিক লিডারবোর্ড',
-      text: 'পরীক্ষায় পয়েন্ট পেয়ে লিডারবোর্ডে ওপরে ওঠো। প্রথম, দ্বিতীয়, তৃতীয় স্থানে থাকবে মুকুট আর পদক!',
-      mock: mock(`<div class="vg-podium"><span class="p2">🥈<small>২</small></span><span class="p1">👑🥇<small>১</small></span><span class="p3">🥉<small>৩</small></span></div><div class="vg-check">🏆 সাপ্তাহিক লিডারবোর্ড</div>`) },
+    { icon: '🏆', title: 'ধাপ ১২: দৈনিক লাইভ পরীক্ষার লিডারবোর্ড',
+      text: 'প্রতিদিনের লাইভ পরীক্ষা শেষে লিডারবোর্ডে দেখবে তুমি কত নম্বরে। প্রথম, দ্বিতীয়, তৃতীয় স্থানে থাকবে মুকুট আর পদক!',
+      mock: mock(`<div class="vg-podium"><span class="p2">🥈<small>২</small></span><span class="p1">👑🥇<small>১</small></span><span class="p3">🥉<small>৩</small></span></div><div class="vg-check">🏆 দৈনিক লাইভ পরীক্ষার লিডারবোর্ড</div>`) },
     { icon: '👑', title: `ধাপ ১৩: Premium মাত্র ${price} টাকায় ${days} দিন`,
       text: `ফ্রি পরীক্ষা শেষ হলে Premium নাও: বিকাশ/নগদ Send Money করো ${cfg.payNumber} নম্বরে, তারপর TrxID দিয়ে রিকোয়েস্ট পাঠাও। অ্যাডমিন অ্যাকসেপ্ট করলেই ${days} দিন আনলিমিটেড!`,
       mock: mock(`<div class="vg-premium">👑 Premium Membership<br><b>${price} টাকা / ${days} দিন</b></div>${field('বিকাশ/নগদ Send Money', cfg.payNumber)}${field('TrxID', '9HX7K2LMNP')}${tap('Premium রিকোয়েস্ট পাঠাও', 'gold')}`) },
@@ -710,7 +712,7 @@ function viewSignup() { enterScreen('premium', viewSignup, { fallback: () => me 
 // ---------- student home (sample-2 scenic design) ----------
 // Scenic sky header + Shaheed Minar + Bangladesh flag (inline SVG, no
 // external images), Premium banner, status card with progress ring,
-// colorful subject tiles, red mixed button, podium leaderboard.
+// colorful subject tiles, red mixed button, daily live leaderboard.
 // All data/actions are the existing ones; only the presentation changed.
 function homeSkySVG() {
   return `<svg class="sh-sky" viewBox="0 0 430 150" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
@@ -755,10 +757,9 @@ async function viewHome() { document.body.classList.remove('login-mode');
   const freeRemaining = me.freeRemaining ?? freeLimit;
   const freeUsed = me.freeUsed ?? Math.max(0, freeLimit - freeRemaining);
   const statusLabel = { active: 'Premium সক্রিয় 👑', free: 'ফ্রি অ্যাকাউন্ট', pending: 'Premium রিকোয়েস্ট পেন্ডিং ⏳', rejected: 'ফ্রি অ্যাকাউন্ট', expired: 'Premium মেয়াদ শেষ ❌' }[st] || st;
-  let live = [], results = [], banks = {}, board = null;
-  const [examsRes, boardRes, dailyRes] = await Promise.allSettled([api('/api/exams'), api('/api/leaderboard'), api('/api/live/status')]);
+  let live = [], results = [], banks = {};
+  const [examsRes, dailyRes] = await Promise.allSettled([api('/api/exams'), api('/api/live/status')]);
   if (examsRes.status === 'fulfilled' && examsRes.value) { live = examsRes.value.live; results = examsRes.value.results; banks = examsRes.value.banks || {}; }
-  if (boardRes.status === 'fulfilled') board = boardRes.value;
   const dailyLive = dailyRes.status === 'fulfilled' ? dailyRes.value : null;
   const premiumOffer = `Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন`;
   const exhausted = !premium && freeRemaining <= 0;
@@ -841,7 +842,6 @@ async function viewHome() { document.body.classList.remove('login-mode');
       ${live.map(e => `<p><b>${esc(e.title)}</b> — ${bn(e.count)} প্রশ্ন ${premium
         ? `<button class="small" data-set="${e.id}">শুরু করো</button>`
         : `<button class="small ghost" data-premium-lock="1">🔒 Premium নাও</button>`}</p>`).join('')}</section>` : ''}
-    <div id="homeBoard"></div>
     ${results.length ? `<section class="sh-card home-anim" style="--d:.44s"><h3>আমার ফলাফল</h3><table>${results.map(r =>
       `<tr><td>${esc(r.title)}</td><td>${bn(r.score)}/${bn(r.total)}</td><td>${new Date(r.created).toLocaleDateString('bn-BD')}</td></tr>`).join('')}</table></section>` : ''}
     <div class="sh-two home-anim" style="--d:.48s">
@@ -860,7 +860,6 @@ async function viewHome() { document.body.classList.remove('login-mode');
       <p>প্রতিদিন মডেল টেস্ট • MCQ প্র্যাকটিস</p>
     </footer>
   </div>`;
-  if (board) $('#homeBoard').innerHTML = leaderboardHTML(board);
   bindDailyLive();
   bindInstall();
   bindShareAppLink();
@@ -951,6 +950,41 @@ function viewProfile() {
 }
 
 
+// Public profile of any student (tapped from the daily leaderboard).
+// Shows only public background/stats — never phone/PIN/TrxID.
+async function viewPublicProfile(studentId) {
+  if (!studentId) return;
+  let d;
+  try { d = await withLoading(() => api('/api/students/' + encodeURIComponent(studentId) + '/profile')); }
+  catch (e) { alert(e.message); return; }
+  const pr = d.profile;
+  const render = () => {
+    enterScreen('public-profile', render, { fallback: () => viewHome() });
+    const dateBn = v => v ? new Date(v).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
+    app.innerHTML = `${backBarHTML()}${header()}<div class="card center pub-profile">
+      ${pr.photo ? `<img class="logo" style="width:110px;height:110px" src="${pr.photo}" alt="">`
+        : `<div class="pub-avatar">${esc(String(pr.name || '?').trim().charAt(0) || '?')}</div>`}
+      <h3>${esc(pr.name)}${pr.isMe ? ' (তুমি)' : ''}</h3>
+      <p><span class="badge ${pr.premium ? 'active' : ''}">${pr.premium ? '👑 Premium' : '🆓 Free'}</span>
+      ${pr.premium && pr.expiry ? `<br><span class="muted">Premium মেয়াদ: ${dateBn(pr.expiry)}</span>` : ''}</p>
+      <table>
+        <tr><td>মোট পরীক্ষা দিয়েছে</td><td><b>${bn(pr.totalExams)}টি</b></td></tr>
+        <tr><td>দৈনিক লাইভ পরীক্ষা</td><td><b>${bn(pr.liveExams)}টি</b></td></tr>
+        <tr><td>গড় সঠিক (accuracy)</td><td><b>${pr.avgAccuracy === null ? '—' : bn(pr.avgAccuracy) + '%'}</b></td></tr>
+        <tr><td>সেরা ফলাফল</td><td><b>${pr.best ? `${bn(pr.best.score)}/${bn(pr.best.total)} (${bn(pr.best.pct)}%)` : '—'}</b></td></tr>
+        <tr><td>যোগ দিয়েছে</td><td><b>${dateBn(pr.joined)}</b></td></tr>
+      </table>
+      <h4>সাম্প্রতিক ফলাফল</h4>
+      ${pr.recentResults.length ? `<table>${pr.recentResults.map(r =>
+        `<tr><td>${esc(r.title)}</td><td><b>${bn(r.score)}/${bn(r.total)}</b></td><td>${dateBn(r.created)}</td></tr>`).join('')}</table>`
+        : '<p class="muted">এখনো কোনো পরীক্ষা দেয়নি।</p>'}
+      <button class="ghost" id="back">← পিছনে</button></div>`;
+    $('#back').onclick = () => goBack();
+  };
+  render();
+}
+
+
 
 // ---------- daily live exam (প্রতিদিন রাত ৮টা) ----------
 let dailyLiveTimer = null;
@@ -963,16 +997,16 @@ function fmtCountdown(ms) {
 }
 const fmtDuration = sec => sec === null || sec === undefined ? '—'
   : `${bn(Math.floor(sec / 60))} মি. ${bn(String(sec % 60).padStart(2, '0'))} সে.`;
-function dailyLeaderboardHTML(board) {
+function dailyLeaderboardHTML(board, heading) {
   const rows = (board && board.top) || [];
   const medal = r => r === 1 ? '🥇' : r === 2 ? '🥈' : r === 3 ? '🥉' : bn(r);
-  const row = r => `<tr class="${board.me && r.rank === board.me.rank ? 'lb-me' : ''}">
+  const row = r => `<tr class="lb-row-tap ${board.me && r.rank === board.me.rank ? 'lb-me' : ''}" data-student-profile="${esc(r.studentId || '')}" title="প্রোফাইল দেখো">
     <td class="lb-rank">${medal(r.rank)}</td>
     <td>${r.photo ? `<img class="lb-photo" src="${r.photo}" alt="">` : '<span class="lb-photo lb-initial">👤</span>'} <b>${esc(r.name)}</b>${board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</td>
     <td><b>${bn(r.score)}/${bn(r.total)}</b></td><td>${fmtDuration(r.durationSec)}</td></tr>`;
   const top3 = rows.slice(0, 3);
   const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
-  const podium = podiumOrder.map(r => `<div class="sh-podium-item rank-${r.rank}${board.me && r.rank === board.me.rank ? ' me' : ''}">
+  const podium = podiumOrder.map(r => `<div class="sh-podium-item lb-row-tap rank-${r.rank}${board.me && r.rank === board.me.rank ? ' me' : ''}" data-student-profile="${esc(r.studentId || '')}" title="প্রোফাইল দেখো">
       ${r.rank === 1 ? '<span class="sh-crown" aria-hidden="true">👑</span>' : ''}
       <span class="sh-podium-circle">${r.photo ? `<img src="${r.photo}" alt="">` : `<span class="sh-podium-initial">${esc(String(r.name || '?').trim().charAt(0) || '?')}</span>`}<span class="sh-podium-medal">${medal(r.rank)}</span></span>
       <b>${esc(r.name)}${board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</b>
@@ -980,11 +1014,11 @@ function dailyLeaderboardHTML(board) {
       <span class="sh-pedestal"><span>${bn(r.rank)}</span></span></div>`).join('');
   const ownOutside = board.me && !rows.some(r => r.rank === board.me.rank);
   return `<div class="daily-board">
-    <div class="sh-board-head"><h3>🏆 আজকের লাইভ পরীক্ষার লিডারবোর্ড</h3><span>${bn(board.participants || 0)} জন দিয়েছে</span></div>
+    <div class="sh-board-head"><h3>🏆 ${heading || 'আজকের লাইভ পরীক্ষার লিডারবোর্ড'}</h3><span>${bn(board.participants || 0)} জন দিয়েছে</span></div>
     ${rows.length ? `<div class="sh-podium">${podium}</div>
       <div class="adm-table-wrap"><table class="lb-table"><tr><th>র‍্যাংক</th><th>শিক্ষার্থী</th><th>নম্বর</th><th>সময়</th></tr>
       ${rows.map(row).join('')}${ownOutside ? row(board.me) : ''}</table></div>`
-      : '<p>এখনো কেউ আজকের লাইভ পরীক্ষা জমা দেয়নি। প্রথম হয়ে লিডারবোর্ডে ওঠো! 🎯</p>'}
+      : '<p>এখনো কেউ এই লাইভ পরীক্ষা জমা দেয়নি। প্রথম হয়ে লিডারবোর্ডে ওঠো! 🎯</p>'}
     ${board.me ? `<p class="ok">তোমার র‍্যাংক: <b>${bn(board.me.rank)}</b> • নম্বর: <b>${bn(board.me.score)}/${bn(board.me.total)}</b></p>` : ''}
   </div>`;
 }
@@ -995,7 +1029,7 @@ function dailyLiveCardHTML(live) {
     : 'সব শিক্ষার্থীর জন্য খোলা';
   let inner = '';
   if (!live.enabled || live.phase === 'disabled') {
-    inner = `<p class="daily-live-sub">আজকের লাইভ পরীক্ষা বন্ধ আছে।</p>`;
+    inner = `<p class="daily-live-sub">আজকের লাইভ পরীক্ষা বন্ধ আছে।</p>${live.leaderboard && live.leaderboard.participants ? dailyLeaderboardHTML(live.leaderboard) : (live.latestLeaderboard ? dailyLeaderboardHTML(live.latestLeaderboard, 'সর্বশেষ লাইভ পরীক্ষার লিডারবোর্ড') : '')}`;
   } else if (live.submitted) {
     inner = `<p class="daily-live-sub">✅ আজকের লাইভ পরীক্ষা দেওয়া হয়েছে — তোমার নম্বর <b>${bn(live.myResult.score)}/${bn(live.myResult.total)}</b></p>
       ${dailyLeaderboardHTML(live.leaderboard)}
@@ -1003,14 +1037,17 @@ function dailyLiveCardHTML(live) {
       <p class="daily-live-sub">পরের লাইভ পরীক্ষা আগামীকাল রাত ৮টায় — বাকি <b data-live-countdown="${live.tomorrowStartsAt}">…</b></p>`;
   } else if (live.phase === 'before') {
     inner = `<p class="daily-live-sub">আজ রাত ৮টায় শুরু হবে, রাত ৯টা পর্যন্ত যোগ দেওয়া যাবে — শুরু হতে বাকি <b class="daily-live-count" data-live-countdown="${live.startsAt}">…</b></p>
-      <p class="daily-live-sub">${bn(live.questions)} প্রশ্ন • ${bn(live.durationMin)} মিনিট • ${accessNote} • ফ্রি পরীক্ষা থেকে কাটবে না</p>`;
+      <p class="daily-live-sub">${bn(live.questions)} প্রশ্ন • ${bn(live.durationMin)} মিনিট • ${accessNote} • ফ্রি পরীক্ষা থেকে কাটবে না</p>
+      ${live.leaderboard && live.leaderboard.participants ? dailyLeaderboardHTML(live.leaderboard)
+        : (live.latestLeaderboard ? dailyLeaderboardHTML(live.latestLeaderboard, 'সর্বশেষ লাইভ পরীক্ষার লিডারবোর্ড') : '')}`;
   } else if (live.phase === 'open') {
     inner = `<p class="daily-live-sub">🔴 এখন চলছে! রাত ৯টা পর্যন্ত যোগ দেওয়া যাবে — যোগ দেওয়ার বাকি <b class="daily-live-count" data-live-countdown="${live.joinEndsAt}">…</b></p>
       <p class="daily-live-sub">${bn(live.questions)} প্রশ্ন • ${bn(live.durationMin)} মিনিট • ${accessNote} • একজন একবারই দিতে পারবে</p>
       ${live.premiumOnly && !live.premium
         ? `<button class="premium-btn big" id="dailyLivePremium">👑 Premium নিয়ে লাইভ পরীক্ষা দাও</button>`
         : `<button class="daily-live-join" id="dailyLiveJoin">🔴 লাইভ পরীক্ষায় যোগ দাও</button>`}
-      <div id="dailyLiveMsg"></div>`;
+      <div id="dailyLiveMsg"></div>
+      ${live.leaderboard && live.leaderboard.participants ? dailyLeaderboardHTML(live.leaderboard) : ''}`;
   } else {
     inner = `<p class="daily-live-sub">আজকের লাইভ পরীক্ষায় যোগ দেওয়ার সময় (রাত ৮টা–৯টা) শেষ। দেরিতে শুরু করা শিক্ষার্থীরা শেষ করলেই লিডারবোর্ডে উঠবে — সবার শেষে চূড়ান্ত লিডারবোর্ড। পরেরটা আগামীকাল রাত ৮টায় — বাকি <b data-live-countdown="${live.tomorrowStartsAt}">…</b></p>
       ${dailyLeaderboardHTML(live.leaderboard)}`;
@@ -1046,43 +1083,6 @@ function bindDailyLive() {
   }, join);
   const prem = $('#dailyLivePremium');
   if (prem) prem.onclick = viewSignup;
-}
-
-function leaderboardHTML(board, adminView) {
-  const rows = adminView ? (board.rows || []).slice(0, 10) : (board.top || []);
-  const range = `${new Date(board.weekStart).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', timeZone: 'Asia/Dhaka' })} – ${new Date(board.weekEnd).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka' })}`;
-  const medal = r => r === 1 ? '🥇' : r === 2 ? '🥈' : r === 3 ? '🥉' : bn(r);
-  const row = r => `<tr class="${!adminView && board.me && r.rank === board.me.rank ? 'lb-me' : ''}">
-    <td class="lb-rank">${medal(r.rank)}</td>
-    <td>${r.photo ? `<img class="lb-photo" src="${r.photo}" alt="">` : '<span class="lb-photo lb-initial">👤</span>'} <b>${esc(r.name)}</b>${!adminView && board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</td>
-    <td><b>${bn(r.points)}</b> পয়েন্ট</td><td>${bn(r.exams)}টি পরীক্ষা</td><td>গড় ${bn(r.avg)}%</td></tr>`;
-  const ownOutside = !adminView && board.me && !rows.some(r => r.rank === board.me.rank);
-  if (adminView) {
-    return `<div class="card lb-card"><h3>🏆 সাপ্তাহিক লিডারবোর্ড</h3>
-    <p class="muted">এই সপ্তাহ (${range}) • পয়েন্ট = সঠিক উত্তরের মোট নম্বর</p>
-    ${rows.length ? `<div class="adm-table-wrap"><table class="lb-table"><tr><th>র‍্যাংক</th><th>শিক্ষার্থী</th><th>পয়েন্ট</th><th>পরীক্ষা</th><th>গড়</th></tr>
-      ${rows.map(row).join('')}${ownOutside ? row(board.me) : ''}</table></div>`
-      : '<p>এই সপ্তাহে এখনো কেউ পরীক্ষা দেয়নি। প্রথম পরীক্ষা দিয়ে লিডারবোর্ডে ওঠো! 🎯</p>'}
-    ${!adminView && board.me ? `<p class="ok">তোমার র‍্যাংক: <b>${bn(board.me.rank)}</b> • পয়েন্ট: <b>${bn(board.me.points)}</b></p>` : ''}</div>`;
-  }
-  // Student home (sample-2): podium circles ২–১–৩, full list expandable.
-  const top3 = rows.slice(0, 3);
-  const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
-  const podium = podiumOrder.map(r => `<div class="sh-podium-item rank-${r.rank}${board.me && r.rank === board.me.rank ? ' me' : ''}">
-      ${r.rank === 1 ? '<span class="sh-crown" aria-hidden="true">👑</span>' : ''}
-      <span class="sh-podium-circle">${r.photo ? `<img src="${r.photo}" alt="">` : `<span class="sh-podium-initial">${esc(String(r.name || '?').trim().charAt(0) || '?')}</span>`}<span class="sh-podium-medal">${medal(r.rank)}</span></span>
-      <b>${esc(r.name)}${board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</b>
-      <small class="sh-podium-points">${r.rank === 1 ? '🏆 ' : ''}${bn(r.points)} পয়েন্ট</small>
-      <span class="sh-pedestal"><span>${bn(r.rank)}</span></span></div>`).join('');
-  return `<section class="sh-card sh-board home-anim" style="--d:.4s">
-    <div class="sh-board-head"><h3>🏆 সাপ্তাহিক লিডারবোর্ড</h3><span>এই সপ্তাহ</span></div>
-    <p class="muted sh-board-range">${range} • পয়েন্ট = সঠিক উত্তরের মোট নম্বর</p>
-    ${rows.length ? `<div class="sh-podium">${podium}</div>
-      <details class="sh-board-details"><summary>সবার র‍্যাংক দেখো</summary>
-      <div class="adm-table-wrap"><table class="lb-table"><tr><th>র‍্যাংক</th><th>শিক্ষার্থী</th><th>পয়েন্ট</th><th>পরীক্ষা</th><th>গড়</th></tr>
-      ${rows.map(row).join('')}${ownOutside ? row(board.me) : ''}</table></div></details>`
-      : '<p>এই সপ্তাহে এখনো কেউ পরীক্ষা দেয়নি। প্রথম পরীক্ষা দিয়ে লিডারবোর্ডে ওঠো! 🎯</p>'}
-    ${board.me ? `<p class="ok">তোমার র‍্যাংক: <b>${bn(board.me.rank)}</b> • পয়েন্ট: <b>${bn(board.me.points)}</b></p>` : ''}</section>`;
 }
 
 // ---------- exam (5 per page, single submit) ----------
@@ -1498,7 +1498,7 @@ async function viewAdmin() {
   } else if (adminTab === 'exams') {
     const dl = adminData.dailyLive || { enabled: true, premiumOnly: false, participants: [] };
     body = `<section class="adm-panel"><h3 class="adm-panel-head">🔴 প্রতিদিন রাত ৮টা–৯টা লাইভ পরীক্ষা</h3>
-    <p class="muted">প্রতিদিন রাত ৮টায় (যোগ দেওয়া ৮:০০–৮:২৫), ২৫ প্রশ্ন, ২৫ মিনিট, সবার একই প্রশ্ন, একজন একবারই। ফ্রি পরীক্ষা থেকে কাটে না।</p>
+    <p class="muted">প্রতিদিন রাত ৮টা–৯টা (এই এক ঘণ্টার মধ্যে যেকোনো সময় যোগ দেওয়া যাবে), ২৫ প্রশ্ন, ২৫ মিনিট, সবার একই প্রশ্ন, একজন একবারই। ফ্রি পরীক্ষা থেকে কাটে না।</p>
     <label class="remember-row"><input type="checkbox" id="dailyLiveEnabled" ${dl.enabled ? 'checked' : ''}> <span>লাইভ পরীক্ষা চালু আছে</span></label>
     <label class="remember-row"><input type="checkbox" id="dailyLivePremiumOnly" ${dl.premiumOnly ? 'checked' : ''}> <span>শুধু Premium শিক্ষার্থীরা দিতে পারবে (টিক না দিলে সবার জন্য খোলা)</span></label>
     <button id="dailyLiveSave">সেটিংস সেভ করো</button><div id="dailyLiveAdminMsg"></div>
@@ -1529,7 +1529,9 @@ async function viewAdmin() {
         `<li><span class="adm-dot"></span><span>${esc(n.text)}</span><time>${n.date.toLocaleDateString('bn-BD')}</time></li>`).join('')}</ul>
       <p class="muted">নোটিশগুলো অ্যাপের আসল অবস্থা থেকে তৈরি হয় — পেন্ডিং রিকোয়েস্ট, লাইভ পরীক্ষা ও অনুমোদিত পেমেন্ট অনুযায়ী বদলায়।</p></section>`;
   } else if (adminTab === 'leaderboard') {
-    body = leaderboardHTML(adminData.leaderboard || { rows: [], weekStart: new Date(), weekEnd: new Date() }, true);
+    const dlb = adminData.dailyLive || { participants: [] };
+    body = `<section class="adm-panel">${dailyLeaderboardHTML({ participants: (dlb.participants || []).length,
+      top: (dlb.participants || []).slice(0, 10), me: null })}</section>`;
   } else if (adminTab === 'report') {
     const approved = adminData.payments.filter(p => p.status === 'approved').length;
     const rejected = adminData.payments.filter(p => p.status === 'rejected').length;

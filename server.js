@@ -674,43 +674,6 @@ app.get('/api/pastq/browse', (req, res) => {
 });
 
 
-// ---------- weekly leaderboard (Asia/Dhaka week, Mon-Sun) ----------
-function dhakaWeek(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(now);
-  const get = t => parts.find(x => x.type === t).value;
-  const dow = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[get('weekday')];
-  // Dhaka midnight = UTC-6h (no DST in Bangladesh)
-  const start = new Date(Date.UTC(+get('year'), +get('month') - 1, +get('day') - dow) - 6 * 3600e3);
-  return { start, end: new Date(start.getTime() + 7 * 864e5) };
-}
-function weeklyLeaderboard() {
-  const { start, end } = dhakaWeek();
-  const by = new Map();
-  for (const r of state.results) {
-    const d = new Date(r.created);
-    if (d < start || d >= end) continue;
-    const e = by.get(r.studentId) || { studentId: r.studentId, points: 0, exams: 0, correct: 0, total: 0 };
-    e.points += (typeof r.correct === 'number' ? r.correct : (r.score || 0));
-    e.correct += (r.correct || 0); e.total += (r.total || 0); e.exams++;
-    by.set(r.studentId, e);
-  }
-  const rows = [...by.values()].map(e => {
-    const st = state.students.find(x => x.id === e.studentId);
-    return { studentId: e.studentId, name: st ? st.name : 'শিক্ষার্থী', photo: st ? (st.photo || '') : '',
-      points: e.points, exams: e.exams, avg: e.total ? Math.round(e.correct / e.total * 100) : 0 };
-  }).sort((a, b) => b.points - a.points || b.avg - a.avg || b.exams - a.exams)
-    .map((r, i) => ({ rank: i + 1, ...r }));
-  return { weekStart: start.toISOString(), weekEnd: new Date(end.getTime() - 1).toISOString(), rows };
-}
-app.get('/api/leaderboard', (req, res) => {
-  const s = needStudent(req, res); if (!s) return;
-  const lb = weeklyLeaderboard();
-  res.json({ weekStart: lb.weekStart, weekEnd: lb.weekEnd,
-    top: lb.rows.slice(0, 10).map(({ studentId, ...r }) => r),
-    me: (() => { const m = lb.rows.find(r => r.studentId === s.id); return m ? (({ studentId, ...r }) => r)(m) : null; })() });
-});
-
-
 // ---------- daily live exam (প্রতিদিন রাত ৮টার লাইভ পরীক্ষা) ----------
 // Every day 20:00 Asia/Dhaka: join window 20:00-21:00 (one full hour;
 // owner instruction 2026-12-31), 25 questions,
@@ -806,6 +769,14 @@ function liveStatusFor(s) {
   else phase = 'closed';
   const rows = dailyLeaderboard(today);
   const meRow = rows.find(r => r.studentId === s.id) || null;
+  // Latest previous daily-live leaderboard, so students can still see the
+  // most recent daily result outside exam hours (before tonight's exam).
+  const prevDates = [...new Set(state.results
+    .filter(r => r.subject === 'daily-live' && r.liveDate && r.liveDate < today)
+    .map(r => r.liveDate))].sort();
+  const latestDate = prevDates.length ? prevDates[prevDates.length - 1] : null;
+  const latestRows = latestDate ? dailyLeaderboard(latestDate) : [];
+  const latestMe = latestRows.find(r => r.studentId === s.id) || null;
   return {
     enabled: settings.enabled, premiumOnly: settings.premiumOnly,
     premium: access.premium, date: today, phase, serverNow: now,
@@ -817,8 +788,9 @@ function liveStatusFor(s) {
     myResult: myResult ? { score: myResult.score, correct: myResult.correct,
       wrong: myResult.wrong, total: myResult.total, durationSec: myResult.durationSec ?? null } : null,
     leaderboard: { date: today, participants: rows.length,
-      top: rows.slice(0, 10).map(({ studentId, ...r }) => r),
-      me: meRow ? (({ studentId, ...r }) => r)(meRow) : null },
+      top: rows.slice(0, 10), me: meRow },
+    latestLeaderboard: latestDate ? { date: latestDate, participants: latestRows.length,
+      top: latestRows.slice(0, 10), me: latestMe } : null,
   };
 }
 app.get('/api/live/status', (req, res) => {
@@ -1274,7 +1246,7 @@ app.get('/api/admin/dashboard', wrap(async (req, res) => {
       results: state.results.length,
     },
     admin: { phone: state.admin ? state.admin.phone : null, photo: state.admin ? (state.admin.photo || '') : '' },
-    students, payments, leaderboard: weeklyLeaderboard(),
+    students, payments,
     dailyLive: { ...dailyLiveSettings(), date: dhakaDateStr(liveNowMs()),
       participants: dailyLeaderboard(dhakaDateStr(liveNowMs()))
         .map(r => ({ ...r, phone: (state.students.find(x => x.id === r.studentId) || {}).phone || '' })) },
@@ -1312,6 +1284,41 @@ app.delete('/api/admin/exam-sets/:id', async (req, res) => {
   if (!needAdmin(req, res)) return;
   state.examSets = state.examSets.filter(e => e.id !== req.params.id); await save(); res.json({ ok: true });
 });
+
+
+// ---------- public student profile (owner instruction 2026-12-31) ----------
+// Any logged-in student can open another student's profile from the daily
+// leaderboard. PRIVACY: this response must NEVER contain phone, PIN/hash,
+// TrxID/payment or admin-only fields — only public background/stats.
+app.get('/api/students/:id/profile', (req, res) => {
+  const viewer = needStudent(req, res); if (!viewer) return;
+  const sid = (state.mergedInto || {})[req.params.id] || req.params.id;
+  const st = state.students.find(x => x.id === sid);
+  if (!st) return res.status(404).json({ error: 'শিক্ষার্থী পাওয়া যায়নি', code: 'STUDENT_NOT_FOUND' });
+  const mine = state.results.filter(r => r.studentId === st.id)
+    .slice().sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  const live = mine.filter(r => r.subject === 'daily-live');
+  const totQ = mine.reduce((a, r) => a + (r.total || 0), 0);
+  const totC = mine.reduce((a, r) => a + (typeof r.correct === 'number' ? r.correct : (r.score || 0)), 0);
+  const best = mine.reduce((b, r) => {
+    const pct = r.total ? Math.round((r.score || 0) / r.total * 100) : 0;
+    return (!b || pct > b.pct) ? { score: r.score, total: r.total, pct } : b;
+  }, null);
+  const premium = studentStatus(st) === 'active';
+  res.json({ profile: {
+    id: st.id, name: st.name, photo: st.photo || '',
+    premium, badge: premium ? 'Premium' : 'Free',
+    expiry: premium ? (st.expiry || null) : null,
+    joined: st.created || null,
+    totalExams: mine.length, liveExams: live.length,
+    avgAccuracy: totQ ? Math.round(totC / totQ * 100) : null,
+    best,
+    recentResults: mine.slice(0, 10).map(r => ({ title: r.title, subject: r.subject,
+      score: r.score, total: r.total, created: r.created, liveDate: r.liveDate || null })),
+    isMe: viewer.id === st.id,
+  } });
+});
+app.use('/api', (req, res) => res.status(404).json({ error: 'পাওয়া যায়নি', code: 'NOT_FOUND' }));
 
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 const ready = initDb();

@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v22', 
+  check('manifest + theme-color match splash green, SW cache v23', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v22') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v23') && swText.includes('isCode'));
   check('app link share/copy inside app on login + student home (navigator.share + clipboard fallback)',
     appJs.includes("const APP_LINK = 'https://job-fighter-bd.vercel.app/'") &&
     appJs.includes('🔗 অ্যাপের লিংক শেয়ার করো') && appJs.includes('data-share-app-link') &&
@@ -91,6 +91,8 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes("api('/api/live/start'") && appJs.includes("api('/api/live/submit'") &&
     appJs.includes('dailyLeaderboardHTML') && appJs.includes('data-live-countdown') &&
     appJs.includes('dailyLiveEnabled') && appJs.includes('dailyLivePremiumOnly') &&
+    !appJs.includes('সাপ্তাহিক লিডারবোর্ড') && !appJs.includes('/api/leaderboard') &&
+    appJs.includes('সর্বশেষ লাইভ পরীক্ষার লিডারবোর্ড') && appJs.includes('latestLeaderboard') &&
     appJs.includes("api('/api/admin/live-settings'") );
   check('back button on every screen + phone/browser back (pushState/popstate, root-only exit)',
     appJs.includes('data-app-back') && appJs.includes('← পিছনে') &&
@@ -110,7 +112,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     ['Premium বাটনে চাপ দাও','Send Money করো','TrxID-টা লিখে রাখো','তথ্য দিয়ে রিকোয়েস্ট পাঠাও','অ্যাডমিন অ্যাকসেপ্ট করলেই চালু','01760655353']
       .every(x => appJs.includes(x)) &&
     ['ফ্রি অ্যাকাউন্ট খোলো','সাইন ইন করো','হোম পেজ','বিষয় বেছে নাও','সাবমিট','রেজাল্ট আর বিশ্লেষণ',
-     'বিগত সালের প্রশ্ন','প্রতিদিন রাত ৮টা–৯টা লাইভ পরীক্ষা','সাপ্তাহিক লিডারবোর্ড','Premium','TrxID','প্রোফাইল আর সাহায্য','WhatsApp']
+     'বিগত সালের প্রশ্ন','প্রতিদিন রাত ৮টা–৯টা লাইভ পরীক্ষা','দৈনিক লাইভ পরীক্ষার লিডারবোর্ড','Premium','TrxID','প্রোফাইল আর সাহায্য','WhatsApp']
       .every(x => appJs.includes(x)) &&
     appJs.includes('vg-finger') && appJs.includes('vg-ripple') && appJs.includes('id="vgPlay"') &&
     appJs.includes('id="vgPrev"') && appJs.includes('id="vgNext"') && appJs.includes('vg-progress-bar') &&
@@ -169,7 +171,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v22") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v23") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -240,19 +242,16 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   const resignup = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'Nagad', sender: '01812345678', trxid: 'TESTTRX002' });
   check('new payment request does not demote active student to pending',
     resignup.status === 200 && resignup.data.student.status === 'active');
-  // Weekly leaderboard from real results just submitted above.
-  const correctCount = submit.data.analysis.filter(a => a.ok).length;
+  // Old weekly leaderboard removed (owner instruction 2026-12-31):
+  // endpoint gone, admin dashboard carries no weekly board, results kept.
   const board = await call('/api/leaderboard', null, relogin.data.token);
-  check('weekly leaderboard: own rank/points/exams/avg from real results',
-    board.status === 200 && !!board.data.weekStart && !!board.data.weekEnd &&
-    board.data.top.length >= 1 && board.data.me && board.data.me.rank === 1 &&
-    board.data.me.points === correctCount && board.data.me.exams === 1 &&
-    board.data.me.avg === Math.round(correctCount / 10 * 100) &&
-    !JSON.stringify(board.data).includes('01812345678'));
+  check('weekly leaderboard endpoint removed (404)',
+    board.status === 404);
   const dashLb = await call('/api/admin/dashboard', null, setup.data.token);
-  check('admin dashboard includes weekly leaderboard',
-    dashLb.data.leaderboard && dashLb.data.leaderboard.rows.length >= 1 &&
-    dashLb.data.leaderboard.rows[0].points === correctCount);
+  check('admin dashboard: no weekly leaderboard, daily live participants present, results kept',
+    !('leaderboard' in dashLb.data) && !!dashLb.data.dailyLive &&
+    Array.isArray(dashLb.data.dailyLive.participants) &&
+    dashLb.data.totals.results >= 1);
   const BANK = require('../questions');
   check('each subject bank has 50+ unique questions', ['bangla', 'english', 'gk', 'math'].every(k =>
     BANK[k].length >= 50 && new Set(BANK[k].map(q => q.q)).size === BANK[k].length &&
@@ -452,7 +451,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     ['student-home','sh-header','homeSkySVG','Shaheed Minar','Bangladesh flag','sh-logo','sh-student-name',
      'sh-premium-banner','Premium Membership মাত্র','sh-status-pill','ফ্রি অ্যাকাউন্ট','ফ্রি পরীক্ষা বাকি:',
      'sh-ring','বিষয়ভিত্তিক পরীক্ষা','sh-tile','data-subject="mixed"','মিশ্র / সব একত্রে',
-     'sh-podium','সাপ্তাহিক লিডারবোর্ড','আমার রিকোয়েস্টের অবস্থা','প্রোফাইল এডিট',
+     'sh-podium','দৈনিক লাইভ পরীক্ষার লিডারবোর্ড','আমার রিকোয়েস্টের অবস্থা','প্রোফাইল এডিট',
      'যেকোনো সহযোগিতার জন্য WhatsApp','01867456666','সাইন আউট','তোমার স্বপ্ন আমাদের সমর্থন',
      '© 2026 Job Fighter BD','id="timer"','id="neg"','data-count','premiumAfterLimit','data-premium-lock','installBtnHTML()']
       .every(x => appJs.includes(x)) &&
@@ -822,6 +821,20 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     submitA.data.leaderboard.top[1].name === 'Live B' &&
     submitA.data.leaderboard.me.rank === 1 &&
     submitA.data.student.freeRemaining === 3);
+  // Public profile: B opens A's profile from the leaderboard id.
+  const profA = await callB(B5, '/api/students/' + submitA.data.leaderboard.top[0].studentId + '/profile', null, liveB.data.token);
+  const profJson = JSON.stringify(profA.data);
+  check('public profile: counts/badge/recent, NO phone/PIN/TrxID/payment fields',
+    profA.status === 200 && profA.data.profile.name === 'Live A' &&
+    profA.data.profile.badge === 'Free' && profA.data.profile.premium === false &&
+    profA.data.profile.totalExams >= 1 && profA.data.profile.liveExams === 1 &&
+    profA.data.profile.avgAccuracy === 100 && profA.data.profile.best.pct === 100 &&
+    profA.data.profile.recentResults.length >= 1 && !!profA.data.profile.joined &&
+    !profJson.includes('phone') && !profJson.includes('pin') && !profJson.includes('trxid') &&
+    !profJson.includes('sender') && !profJson.includes('payments'));
+  check('leaderboard rows are tappable to public profile in UI code',
+    appJs.includes('data-student-profile') && appJs.includes('viewPublicProfile') &&
+    appJs.includes('/api/students/') && appJs.includes('মোট পরীক্ষা দিয়েছে'));
   const againA = await callB(B5, '/api/live/start', {}, liveA.data.token);
   const statusAfter = await callB(B5, '/api/live/status', null, liveA.data.token);
   check('daily live one attempt per day enforced server-side; status shows submitted + leaderboard',
