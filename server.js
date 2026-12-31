@@ -233,6 +233,15 @@ function mergeDuplicateStudents() {
     else primary.status = primary.status || 'free';
     primary.blocked = list.some(s => s.blocked); // a block survives merging
     primary.freeUsed = Math.max(...list.map(s => Number(s.freeUsed) || 0)); // attempts never regained by merging
+    primary.pastFreeUsed = Math.max(...list.map(s => Number(s.pastFreeUsed) || 0));
+    // No-repeat memory survives merging: union of seen questions (latest
+    // timestamp wins), last-exam set from whichever record examined last.
+    const seenQ = {};
+    for (const s of list) for (const [k, v] of Object.entries(s.seenQ || {}))
+      seenQ[k] = Math.max(seenQ[k] || 0, Number(v) || 0);
+    if (Object.keys(seenQ).length) primary.seenQ = seenQ;
+    const lastRec = [...list].sort((a, b) => (b.lastExamAt || 0) - (a.lastExamAt || 0))[0];
+    if (lastRec && Array.isArray(lastRec.lastQ)) { primary.lastQ = lastRec.lastQ; primary.lastExamAt = lastRec.lastExamAt || 0; }
     if (!primary.photo) { const w = list.find(s => s.photo); if (w) primary.photo = w.photo; }
     if (!primary.name) { const w = list.find(s => s.name); if (w) primary.name = w.name; }
     const created = list.map(s => s.created).filter(Boolean).sort();
@@ -253,6 +262,86 @@ function mergeDuplicateStudents() {
   return changed;
 }
 function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// ---------- no-repeat question selection ----------
+// A student must not keep getting the same questions exam after exam.
+// Seen question IDs are stored on the student record (seenQ: qid -> last
+// seen ms, lastQ: qids of the immediately previous exam) inside the
+// existing jf_state blob — additive only, nothing existing is removed.
+// IDs are a hash of the normalized question text, so the same question is
+// recognised across subject/mixed/past-years pools and bank reordering.
+// Selection: shuffle among UNSEEN only; if the bank runs out of unseen
+// questions, fill with the least-recently-seen (oldest first), avoiding
+// the immediately previous exam's questions whenever possible, so the
+// exam still starts at the chosen size. Questions are marked seen at
+// exam START (quitting mid-exam cannot farm repeats); free-exam counting
+// is unchanged. Admin fixed/live sets are not touched by this.
+const qidOf = q => 'q' + crypto.createHash('sha1')
+  .update(String(q.q || '').trim().replace(/\s+/g, ' ')).digest('hex').slice(0, 16);
+function seenMap(s) {
+  if (!s.seenQ || typeof s.seenQ !== 'object') s.seenQ = {};
+  // Seed from any stored history that carries question IDs (new results
+  // store qids; older results stored only score/title, so they cannot be
+  // seeded — tracking simply starts from the next exam for those).
+  for (const r of state.results) {
+    if (r.studentId !== s.id || !Array.isArray(r.qids)) continue;
+    const t = Date.parse(r.created) || 0;
+    for (const k of r.qids) if (!(s.seenQ[k] >= t)) s.seenQ[k] = t;
+  }
+  // Seed from exams already started but not yet submitted.
+  for (const st of Object.values(state._staging || {})) {
+    if (st.studentId !== s.id) continue;
+    const t = Number(st.created) || 0;
+    for (const q of st.questions || []) { const k = qidOf(q); if (!(s.seenQ[k] >= t)) s.seenQ[k] = t; }
+  }
+  return s.seenQ;
+}
+// pools: array of question arrays (one per subject for mixed, one pool
+// otherwise). Round-robin across pools keeps mixed exams balanced while
+// the unseen-first rule still holds globally.
+function pickNoRepeat(s, pools, n) {
+  const seen = seenMap(s);
+  const last = new Set(Array.isArray(s.lastQ) ? s.lastQ : []);
+  const usedIds = new Set(); // never duplicate a question within one exam
+  const wrapped = pools.map(pool => {
+    const out = [];
+    for (const q of pool) {
+      const k = qidOf(q);
+      if (usedIds.has(k)) continue;
+      usedIds.add(k); out.push({ q, k });
+    }
+    return out;
+  });
+  const selected = [];
+  const takeRoundRobin = orderedPools => {
+    const idx = orderedPools.map(() => 0);
+    let progressed = true;
+    while (selected.length < n && progressed) {
+      progressed = false;
+      for (let p = 0; p < orderedPools.length && selected.length < n; p++) {
+        if (idx[p] < orderedPools[p].length) { selected.push(orderedPools[p][idx[p]++]); progressed = true; }
+      }
+    }
+  };
+  // 1) unseen only, shuffled
+  takeRoundRobin(wrapped.map(pool => shuffle(pool.filter(x => !(x.k in seen)))));
+  const fresh = selected.length;
+  if (selected.length < n) {
+    // 2) bank exhausted for this student: least-recently-seen first,
+    //    skipping the immediately previous exam while alternatives exist
+    const byOldest = pool => pool.filter(x => x.k in seen)
+      .sort((a, b) => (seen[a.k] || 0) - (seen[b.k] || 0));
+    takeRoundRobin(wrapped.map(pool => byOldest(pool).filter(x => !last.has(x.k))));
+    if (selected.length < n)
+      takeRoundRobin(wrapped.map(pool => byOldest(pool).filter(x => last.has(x.k))));
+  }
+  const now = Date.now();
+  selected.forEach((x, i) => { seen[x.k] = now + i; }); // marked at start
+  s.lastQ = selected.map(x => x.k);
+  s.lastExamAt = now;
+  return { questions: selected.map(x => x.q), qids: selected.map(x => x.k),
+    fresh, repeated: selected.length - fresh };
+}
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
@@ -474,29 +563,28 @@ app.post('/api/exams/start', wrap(async (req, res) => {
   const SUBJECTS = ['bangla', 'english', 'gk', 'math', 'mixed'];
   const subj = SUBJECTS.includes(subject) ? subject : 'mixed';
   const n = [10, 15, 25].includes(Number(count)) ? Number(count) : 10;
-  if (subj === 'mixed') {
-    const pools = ['bangla', 'english', 'gk', 'math'].map(k => shuffle(BANK[k]));
-    questions = [];
-    for (let i = 0; questions.length < n; i++)
-      for (const pool of pools) { if (pool[i] && questions.length < n) questions.push(pool[i]); }
-    questions = shuffle(questions);
-  } else {
-    questions = shuffle(BANK[subj]).slice(0, Math.min(n, BANK[subj].length));
-  }
+  // No-repeat: only questions this student has not seen yet (mixed stays
+  // balanced across the four banks); least-recently-seen fill only when
+  // the unseen bank is exhausted. Marked seen now, at start.
+  const pools = subj === 'mixed'
+    ? ['bangla', 'english', 'gk', 'math'].map(k => BANK[k]) : [BANK[subj]];
+  const picked = pickNoRepeat(s, pools, n);
+  questions = shuffle(picked.questions);
   title = { bangla: 'বাংলা', english: 'ইংরেজি', gk: 'সাধারণ জ্ঞান', math: 'গণিত', mixed: 'সব বিষয় একত্রে (মিশ্র)' }[subj] + ' মডেল টেস্ট';
   // store the exact questions server-side in the signed token id map (kept in results staging)
   const examId = id();
   state._staging = state._staging || {};
-  state._staging[examId] = { studentId: s.id, title, subject: subj, questions, created: Date.now() };
+  state._staging[examId] = { studentId: s.id, title, subject: subj, questions, qids: picked.qids, created: Date.now() };
   if (!access.premium) s.freeUsed = access.freeUsed + 1; // counted at start, server-side
   await save();
   res.json({ title, subject: subj, examId, questions: questions.map(q => ({ q: q.q, o: q.o })),
+    fresh: picked.fresh, repeated: picked.repeated,
     access: examAccess(s), student: pubStudent(s) });
 }));
 app.post('/api/exams/submit', wrap(async (req, res) => {
   const s = needStudent(req, res); if (!s) return;
   const { examId, setId, answers = [], negative = 0 } = req.body || {};
-  let questions, title, subject;
+  let questions, title, subject, qids = null;
   if (setId) {
     if (!examAccess(s).premium) return res.status(403).json({
       error: `লাইভ টেস্ট শুধু Premium শিক্ষার্থীদের জন্য। ${PREMIUM_OFFER} নিলে সব পরীক্ষা আনলিমিটেড দিতে পারবে।`,
@@ -505,7 +593,9 @@ app.post('/api/exams/submit', wrap(async (req, res) => {
   else {
     const st = (state._staging || {})[examId];
     if (!st || st.studentId !== s.id) return res.status(400).json({ error: 'পরীক্ষার তথ্য পাওয়া যায়নি, আবার শুরু করো' });
-    questions = st.questions; title = st.title; subject = st.subject; delete state._staging[examId];
+    questions = st.questions; title = st.title; subject = st.subject;
+    qids = Array.isArray(st.qids) ? st.qids : questions.map(qidOf); // no-repeat history
+    delete state._staging[examId];
   }
   let correct = 0, wrong = 0;
   const analysis = questions.map((q, i) => {
@@ -515,6 +605,7 @@ app.post('/api/exams/submit', wrap(async (req, res) => {
   });
   const score = Math.round((correct - wrong * Number(negative || 0)) * 100) / 100;
   const result = { id: id(), studentId: s.id, title, subject, score, total: questions.length, correct, wrong, created: new Date().toISOString() };
+  if (qids) result.qids = qids; // built-in/pastq only; admin fixed sets unchanged
   state.results.push(result); await save();
   res.json({ result, analysis, access: examAccess(s), student: pubStudent(s) });
 }));
@@ -555,15 +646,19 @@ app.post('/api/pastq/start', wrap(async (req, res) => {
   const pool = pastPool(cat, subj);
   if (!pool.length) return res.status(400).json({ error:'এই বিভাগে প্রশ্ন পাওয়া যায়নি' });
   const n = access.premium ? ([10,15,25,50].includes(Number(count))?Number(count):10) : 10;
-  const questions = shuffle(pool).slice(0, Math.min(n, pool.length));
+  // Same no-repeat rule as model tests: unseen first, oldest-seen fill
+  // only when this pool is exhausted for the student. Marked at start.
+  const picked = pickNoRepeat(s, [pool], n);
+  const questions = shuffle(picked.questions);
   const title = 'বিগত সালের প্রশ্ন — ' + (PAST_CATS[cat]||'সব চাকরি') + (subj!=='all' ? ' ('+subj+')' : '');
   const examId = id();
   state._staging = state._staging || {};
-  state._staging[examId] = { studentId:s.id, title, subject:'pastq', questions, created:Date.now() };
+  state._staging[examId] = { studentId:s.id, title, subject:'pastq', questions, qids: picked.qids, created:Date.now() };
   if (!access.premium) s.pastFreeUsed = (Number(s.pastFreeUsed)||0) + 1;
   await save();
   res.json({ title, subject:'pastq', examId,
     questions: questions.map(q=>({ q:q.q, o:q.o, src:q.src||'' })),
+    fresh: picked.fresh, repeated: picked.repeated,
     access, student: pubStudent(s) });
 }));
 app.get('/api/pastq/browse', (req, res) => {

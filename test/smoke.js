@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v18', 
+  check('manifest + theme-color match splash green, SW cache v19', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v18') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v19') && swText.includes('isCode'));
   check('app link share/copy inside app on login + student home (navigator.share + clipboard fallback)',
     appJs.includes("const APP_LINK = 'https://job-fighter-bd.vercel.app/'") &&
     appJs.includes('🔗 অ্যাপের লিংক শেয়ার করো') && appJs.includes('data-share-app-link') &&
@@ -147,7 +147,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v18") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v19") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -247,6 +247,24 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     mixed25.data.questions.filter(q => BANK[k].some(b => b.q === q.q)).length);
   check('mixed: 25 questions drawn from all 4 subjects',
     mixed25.data.subject === 'mixed' && mixed25.data.questions.length === 25 && perBank.every(c => c >= 5));
+  // No-repeat: a fresh student taking bangla 25 + bangla 25 + mixed 25
+  // must see zero overlapping questions (55/subject bank), no duplicates
+  // inside one exam, and the 3 free exams are still counted exactly once.
+  const nrSu = await call('/api/free-signup', { name: 'NoRepeat', phone: '01412345678', pin: '1234' });
+  const nr1 = await call('/api/exams/start', { subject: 'bangla', count: 25 }, nrSu.data.token);
+  const nr2 = await call('/api/exams/start', { subject: 'bangla', count: 25 }, nrSu.data.token);
+  const nr3 = await call('/api/exams/start', { subject: 'mixed', count: 25 }, nrSu.data.token);
+  const nrSets = [nr1, nr2, nr3].map(r => new Set(r.data.questions.map(q => q.q)));
+  const overlap = (a, b) => [...a].filter(q => b.has(q)).length;
+  check('no-repeat: consecutive subject + mixed exams have zero overlapping questions',
+    nrSets.every(s => s.size === 25) &&
+    overlap(nrSets[0], nrSets[1]) === 0 && overlap(nrSets[0], nrSets[2]) === 0 &&
+    overlap(nrSets[1], nrSets[2]) === 0 &&
+    nr1.data.repeated === 0 && nr2.data.repeated === 0 && nr3.data.repeated === 0);
+  const nr4 = await call('/api/exams/start', { subject: 'gk', count: 10 }, nrSu.data.token);
+  check('no-repeat marking does not change free limit (still exactly 3)',
+    nr4.status === 403 && nr4.data.code === 'FREE_LIMIT_REACHED' &&
+    nr3.data.student.freeUsed === 3 && nr3.data.student.freeRemaining === 0);
   const examsList = await call('/api/exams', null, su.data.token);
   check('bank counts exposed for subject cards', examsList.data.banks && examsList.data.banks.mixed >= 200);
   // Admin profile photo: admin-only, persists in dashboard, removable.
@@ -634,6 +652,11 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('pastq submit analysis has explanation+src',
     pqSubmit.status === 200 && pqSubmit.data.analysis.length === 25 &&
     pqSubmit.data.analysis.every(a => a.explanation && a.src));
+  const pqStart2 = await callB(B2, '/api/pastq/start', { cat:'bcs', subj:'all', count:25 }, expRelogin.data.token);
+  const pqSet1 = new Set(pqStart.data.questions.map(q => q.q));
+  check('pastq no-repeat: second practice set has zero overlap with first',
+    pqStart2.status === 200 && pqStart2.data.questions.length === 25 &&
+    pqStart2.data.questions.every(q => !pqSet1.has(q.q)) && pqStart2.data.repeated === 0);
   const pqBrowse = await callB(B2, '/api/pastq/browse?cat=bank&page=0', null, expRelogin.data.token);
   check('pastq browse premium answers+explanations',
     pqBrowse.status === 200 && pqBrowse.data.items.length === 10 &&
@@ -661,6 +684,19 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     pqFree1.status === 200 && pqFree1.data.questions.length === 10 &&
     pqFree2.status === 403 && pqFree2.data.code === 'PREMIUM_ONLY' &&
     pqFree1.data.student.freeRemaining === 3);
+  // Exhaustion fallback: math bank is 55. 25 + 25 unseen, third exam has
+  // only 5 unseen left, so it fills 20 least-recently-seen from the FIRST
+  // exam and still avoids the immediately previous (second) exam entirely.
+  const exSu = await callB(B2, '/api/free-signup', { name:'Exhaust', phone:'01512345678', pin:'1234' });
+  const ex1 = await callB(B2, '/api/exams/start', { subject:'math', count:25 }, exSu.data.token);
+  const ex2 = await callB(B2, '/api/exams/start', { subject:'math', count:25 }, exSu.data.token);
+  const ex3 = await callB(B2, '/api/exams/start', { subject:'math', count:25 }, exSu.data.token);
+  const exSets = [ex1, ex2, ex3].map(r => new Set(r.data.questions.map(q => q.q)));
+  const exOverlap = (a, b) => [...a].filter(q => b.has(q)).length;
+  check('exhaustion fallback: full exam, oldest-seen fill, previous exam avoided',
+    exSets.every(s => s.size === 25) && exOverlap(exSets[0], exSets[1]) === 0 &&
+    ex3.data.fresh === 5 && ex3.data.repeated === 20 &&
+    exOverlap(exSets[1], exSets[2]) === 0 && exOverlap(exSets[0], exSets[2]) === 20);
   srv2.kill();
   await wait(400);
 
