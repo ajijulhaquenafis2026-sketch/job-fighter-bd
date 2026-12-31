@@ -186,7 +186,7 @@ function hero() {
 
 
 // ---------- weekly live-quiz notice (shown on login + student home) ----------
-const liveQuizNoticeHTML = (extraClass = '') => `<p class="live-quiz-notice ${extraClass}" role="note">📢 প্রতি সপ্তাহে <strong>শুক্রবার রাত ৮টায়</strong> লাইভ কুইজ — <strong>৩ জন বিজয়ী</strong> পাবেন <strong>মোবাইল রিচার্জ!</strong></p>`;
+const liveQuizNoticeHTML = (extraClass = '') => `<p class="live-quiz-notice ${extraClass}" role="note">📢 <strong>প্রতিদিন রাত ৮টায়</strong> লাইভ পরীক্ষা — পরীক্ষা শেষে <strong>লিডারবোর্ডে</strong> দেখো তুমি কত নম্বরে!</p>`;
 
 // ---------- WhatsApp support (যেকোনো সহযোগিতার জন্য) ----------
 const WA_NUMBER = '01867456666';
@@ -377,9 +377,9 @@ function guideSteps() {
     { icon: '📚', title: 'ধাপ ১০: বিগত সালের প্রশ্ন',
       text: 'বিসিএস, ব্যাংক, প্রাথমিক, নিবন্ধন, মন্ত্রণালয়, রেলওয়ে, পুলিশ — বিগত সালের প্রশ্ন উত্তর ও ব্যাখ্যাসহ অনুশীলন করো।',
       mock: mock(`${tap('📚 বিগত সালের প্রশ্ন', 'blue')}<div class="vg-tiles"><span>বিসিএস</span><span>ব্যাংক</span><span>প্রাথমিক</span><span>পুলিশ</span></div><div class="vg-check">📖 অনুশীলন • উত্তরসহ দেখো</div>`) },
-    { icon: '📢', title: 'ধাপ ১১: শুক্রবারের লাইভ কুইজ',
-      text: 'প্রতি সপ্তাহে শুক্রবার রাত ৮টায় লাইভ কুইজ — ৩ জন বিজয়ী পাবেন মোবাইল রিচার্জ!',
-      mock: mock(`<div class="vg-live">📢 শুক্রবার রাত ৮টা<br><b>লাইভ কুইজ</b><br>🏆 ৩ জন বিজয়ী<br>📱 মোবাইল রিচার্জ!</div>`) },
+    { icon: '📢', title: 'ধাপ ১১: প্রতিদিন রাত ৮টার লাইভ পরীক্ষা',
+      text: 'প্রতিদিন রাত ৮টায় লাইভ পরীক্ষা — ২৫ প্রশ্ন, ২৫ মিনিট। শেষে লিডারবোর্ডে দেখবে তুমি কত নম্বরে!',
+      mock: mock(`<div class="vg-live">📢 প্রতিদিন রাত ৮টা<br><b>লাইভ পরীক্ষা</b><br>২৫ প্রশ্ন • ২৫ মিনিট<br>🏆 লিডারবোর্ড</div>`) },
     { icon: '🏆', title: 'ধাপ ১২: সাপ্তাহিক লিডারবোর্ড',
       text: 'পরীক্ষায় পয়েন্ট পেয়ে লিডারবোর্ডে ওপরে ওঠো। প্রথম, দ্বিতীয়, তৃতীয় স্থানে থাকবে মুকুট আর পদক!',
       mock: mock(`<div class="vg-podium"><span class="p2">🥈<small>২</small></span><span class="p1">👑🥇<small>১</small></span><span class="p3">🥉<small>৩</small></span></div><div class="vg-check">🏆 সাপ্তাহিক লিডারবোর্ড</div>`) },
@@ -670,9 +670,10 @@ async function viewHome() { document.body.classList.remove('login-mode');
   const freeUsed = me.freeUsed ?? Math.max(0, freeLimit - freeRemaining);
   const statusLabel = { active: 'Premium সক্রিয় 👑', free: 'ফ্রি অ্যাকাউন্ট', pending: 'Premium রিকোয়েস্ট পেন্ডিং ⏳', rejected: 'ফ্রি অ্যাকাউন্ট', expired: 'Premium মেয়াদ শেষ ❌' }[st] || st;
   let live = [], results = [], banks = {}, board = null;
-  const [examsRes, boardRes] = await Promise.allSettled([api('/api/exams'), api('/api/leaderboard')]);
+  const [examsRes, boardRes, dailyRes] = await Promise.allSettled([api('/api/exams'), api('/api/leaderboard'), api('/api/live/status')]);
   if (examsRes.status === 'fulfilled' && examsRes.value) { live = examsRes.value.live; results = examsRes.value.results; banks = examsRes.value.banks || {}; }
   if (boardRes.status === 'fulfilled') board = boardRes.value;
+  const dailyLive = dailyRes.status === 'fulfilled' ? dailyRes.value : null;
   const premiumOffer = `Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিন`;
   const exhausted = !premium && freeRemaining <= 0;
   // Progress ring: share of the free exams already used (full = শেষ);
@@ -707,6 +708,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
       : `<button class="sh-premium-banner home-anim" style="--d:.06s" id="premiumCorner">
           <span aria-hidden="true">👑</span> ${premiumOffer}</button>`}
     ${liveQuizNoticeHTML('home-anim')}
+    ${dailyLiveCardHTML(dailyLive)}
     <section class="sh-status home-anim" style="--d:.12s">
       <div class="sh-status-main">
         <p class="sh-status-line">অবস্থা: <span class="sh-status-pill ${st}">${statusLabel}</span></p>
@@ -772,6 +774,7 @@ async function viewHome() { document.body.classList.remove('login-mode');
     </footer>
   </div>`;
   if (board) $('#homeBoard').innerHTML = leaderboardHTML(board);
+  bindDailyLive();
   bindInstall();
   bindShareAppLink();
   bindVideoGuide();
@@ -860,6 +863,102 @@ function viewProfile() {
 }
 
 
+
+// ---------- daily live exam (প্রতিদিন রাত ৮টা) ----------
+let dailyLiveTimer = null;
+function fmtCountdown(ms) {
+  if (ms <= 0) return '০০:০০:০০';
+  const t = Math.floor(ms / 1000);
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60;
+  const pad = n => bn(String(n).padStart(2, '0'));
+  return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+}
+const fmtDuration = sec => sec === null || sec === undefined ? '—'
+  : `${bn(Math.floor(sec / 60))} মি. ${bn(String(sec % 60).padStart(2, '0'))} সে.`;
+function dailyLeaderboardHTML(board) {
+  const rows = (board && board.top) || [];
+  const medal = r => r === 1 ? '🥇' : r === 2 ? '🥈' : r === 3 ? '🥉' : bn(r);
+  const row = r => `<tr class="${board.me && r.rank === board.me.rank ? 'lb-me' : ''}">
+    <td class="lb-rank">${medal(r.rank)}</td>
+    <td>${r.photo ? `<img class="lb-photo" src="${r.photo}" alt="">` : '<span class="lb-photo lb-initial">👤</span>'} <b>${esc(r.name)}</b>${board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</td>
+    <td><b>${bn(r.score)}/${bn(r.total)}</b></td><td>${fmtDuration(r.durationSec)}</td></tr>`;
+  const top3 = rows.slice(0, 3);
+  const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
+  const podium = podiumOrder.map(r => `<div class="sh-podium-item rank-${r.rank}${board.me && r.rank === board.me.rank ? ' me' : ''}">
+      ${r.rank === 1 ? '<span class="sh-crown" aria-hidden="true">👑</span>' : ''}
+      <span class="sh-podium-circle">${r.photo ? `<img src="${r.photo}" alt="">` : `<span class="sh-podium-initial">${esc(String(r.name || '?').trim().charAt(0) || '?')}</span>`}<span class="sh-podium-medal">${medal(r.rank)}</span></span>
+      <b>${esc(r.name)}${board.me && r.rank === board.me.rank ? ' (তুমি)' : ''}</b>
+      <small class="sh-podium-points">${r.rank === 1 ? '🏆 ' : ''}${bn(r.score)}/${bn(r.total)}</small>
+      <span class="sh-pedestal"><span>${bn(r.rank)}</span></span></div>`).join('');
+  const ownOutside = board.me && !rows.some(r => r.rank === board.me.rank);
+  return `<div class="daily-board">
+    <div class="sh-board-head"><h3>🏆 আজকের লাইভ পরীক্ষার লিডারবোর্ড</h3><span>${bn(board.participants || 0)} জন দিয়েছে</span></div>
+    ${rows.length ? `<div class="sh-podium">${podium}</div>
+      <div class="adm-table-wrap"><table class="lb-table"><tr><th>র‍্যাংক</th><th>শিক্ষার্থী</th><th>নম্বর</th><th>সময়</th></tr>
+      ${rows.map(row).join('')}${ownOutside ? row(board.me) : ''}</table></div>`
+      : '<p>এখনো কেউ আজকের লাইভ পরীক্ষা জমা দেয়নি। প্রথম হয়ে লিডারবোর্ডে ওঠো! 🎯</p>'}
+    ${board.me ? `<p class="ok">তোমার র‍্যাংক: <b>${bn(board.me.rank)}</b> • নম্বর: <b>${bn(board.me.score)}/${bn(board.me.total)}</b></p>` : ''}
+  </div>`;
+}
+function dailyLiveCardHTML(live) {
+  if (!live) return '';
+  const accessNote = live.premiumOnly
+    ? (live.premium ? '👑 Premium শিক্ষার্থীদের জন্য' : '👑 শুধু Premium শিক্ষার্থীদের জন্য')
+    : 'সব শিক্ষার্থীর জন্য খোলা';
+  let inner = '';
+  if (!live.enabled || live.phase === 'disabled') {
+    inner = `<p class="daily-live-sub">আজকের লাইভ পরীক্ষা বন্ধ আছে।</p>`;
+  } else if (live.submitted) {
+    inner = `<p class="daily-live-sub">✅ আজকের লাইভ পরীক্ষা দেওয়া হয়েছে — তোমার নম্বর <b>${bn(live.myResult.score)}/${bn(live.myResult.total)}</b></p>
+      ${dailyLeaderboardHTML(live.leaderboard)}
+      <p class="daily-live-sub">পরের লাইভ পরীক্ষা আগামীকাল রাত ৮টায় — বাকি <b data-live-countdown="${live.tomorrowStartsAt}">…</b></p>`;
+  } else if (live.phase === 'before') {
+    inner = `<p class="daily-live-sub">আজ রাত ৮টায় শুরু হবে — বাকি <b class="daily-live-count" data-live-countdown="${live.startsAt}">…</b></p>
+      <p class="daily-live-sub">${bn(live.questions)} প্রশ্ন • ${bn(live.durationMin)} মিনিট • ${accessNote} • ফ্রি পরীক্ষা থেকে কাটবে না</p>`;
+  } else if (live.phase === 'open') {
+    inner = `<p class="daily-live-sub">🔴 এখন চলছে! যোগ দেওয়ার শেষ সময় রাত ৮টা ২৫ — বাকি <b class="daily-live-count" data-live-countdown="${live.joinEndsAt}">…</b></p>
+      <p class="daily-live-sub">${bn(live.questions)} প্রশ্ন • ${bn(live.durationMin)} মিনিট • ${accessNote} • একজন একবারই দিতে পারবে</p>
+      ${live.premiumOnly && !live.premium
+        ? `<button class="premium-btn big" id="dailyLivePremium">👑 Premium নিয়ে লাইভ পরীক্ষা দাও</button>`
+        : `<button class="daily-live-join" id="dailyLiveJoin">🔴 লাইভ পরীক্ষায় যোগ দাও</button>`}
+      <div id="dailyLiveMsg"></div>`;
+  } else {
+    inner = `<p class="daily-live-sub">আজকের লাইভ পরীক্ষা শেষ। পরেরটা আগামীকাল রাত ৮টায় — বাকি <b data-live-countdown="${live.tomorrowStartsAt}">…</b></p>
+      ${dailyLeaderboardHTML(live.leaderboard)}`;
+  }
+  return `<section class="sh-card daily-live home-anim" style="--d:.1s">
+    <div class="daily-live-head"><h3>🔴 প্রতিদিন রাত ৮টার লাইভ পরীক্ষা</h3><span>${accessNote}</span></div>
+    ${inner}</section>`;
+}
+function bindDailyLive() {
+  if (dailyLiveTimer) { clearInterval(dailyLiveTimer); dailyLiveTimer = null; }
+  const tick = () => {
+    const els = document.querySelectorAll('[data-live-countdown]');
+    if (!els.length) { if (dailyLiveTimer) clearInterval(dailyLiveTimer); dailyLiveTimer = null; return; }
+    els.forEach(el => {
+      const left = new Date(el.dataset.liveCountdown).getTime() - Date.now();
+      el.textContent = fmtCountdown(left);
+      if (left <= 0 && el.closest('.daily-live')) { clearInterval(dailyLiveTimer); dailyLiveTimer = null; viewHome(); }
+    });
+  };
+  tick();
+  dailyLiveTimer = setInterval(tick, 1000);
+  const join = $('#dailyLiveJoin');
+  if (join) join.onclick = () => withLoading(async () => {
+    try {
+      const d = await api('/api/live/start', { body: {} });
+      if (d.student) { me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); }
+      runExam(d, d.durationSec || 25 * 60, 0, { live: true });
+    } catch (e) {
+      msg('#dailyLiveMsg', e.message);
+      if (e.code === 'PREMIUM_ONLY') viewSignup();
+      else if (e.code === 'LIVE_ALREADY_DONE' || e.code === 'LIVE_CLOSED') viewHome();
+    }
+  }, join);
+  const prem = $('#dailyLivePremium');
+  if (prem) prem.onclick = viewSignup;
+}
+
 function leaderboardHTML(board, adminView) {
   const rows = adminView ? (board.rows || []).slice(0, 10) : (board.top || []);
   const range = `${new Date(board.weekStart).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', timeZone: 'Asia/Dhaka' })} – ${new Date(board.weekEnd).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka' })}`;
@@ -898,7 +997,7 @@ function leaderboardHTML(board, adminView) {
 }
 
 // ---------- exam (5 per page, single submit) ----------
-function runExam(exam, seconds, negative) {
+function runExam(exam, seconds, negative, opts = {}) {
   const answers = new Array(exam.questions.length).fill(-1);
   let page = 0; const per = 5, pages = Math.ceil(exam.questions.length / per);
   let left = seconds, timerInt = null;
@@ -928,7 +1027,9 @@ function runExam(exam, seconds, negative) {
     if (submitting) return; submitting = true;
     clearInterval(timerInt);
     let d;
-    try { d = await withLoading(() => api('/api/exams/submit', { body: { examId: exam.examId, setId: exam.setId, answers, negative } }), $('#submit')); }
+    try { d = await withLoading(() => opts.live
+      ? api('/api/live/submit', { body: { examId: exam.examId, answers } })
+      : api('/api/exams/submit', { body: { examId: exam.examId, setId: exam.setId, answers, negative } }), $('#submit')); }
     catch (e) { submitting = false; alert(e.message); return; }
     if (d.student) { me = d.student; localStorage.setItem('jf_student', JSON.stringify(me)); }
     const renderResult = () => {
@@ -936,8 +1037,10 @@ function runExam(exam, seconds, negative) {
     app.innerHTML = `${backBarHTML()}${header()}<div class="card center"><h3>${esc(d.result.title)}</h3>
       <div class="big">${bn(d.result.score)} / ${bn(d.result.total)}</div>
       <p>সঠিক ${bn(d.result.correct)} • ভুল ${bn(d.result.wrong)}</p>
-      ${me && !me.premium ? `<p><b>ফ্রি পরীক্ষা বাকি: ${bn(me.freeRemaining ?? 0)}টি</b></p>
+      ${opts.live ? `<p>আজকের লাইভ পরীক্ষা শেষ ✅ পরেরটা আগামীকাল রাত ৮টায়।</p>` : ''}
+      ${!opts.live && me && !me.premium ? `<p><b>ফ্রি পরীক্ষা বাকি: ${bn(me.freeRemaining ?? 0)}টি</b></p>
         ${(me.freeRemaining ?? 0) <= 0 ? `<button class="premium-btn big" id="premiumResult">👑 Premium Membership মাত্র ${bn(cfg.price)} টাকায় ${bn(cfg.days)} দিনের জন্য</button>` : ''}` : ''}</div>
+      ${opts.live && d.leaderboard ? `<div class="card">${dailyLeaderboardHTML(d.leaderboard)}</div>` : ''}
       <div class="card"><h3>প্রশ্নভিত্তিক বিশ্লেষণ</h3>
       ${d.analysis.map((a, i) => `<div style="margin:14px 0"><b>${bn(i+1)}. ${esc(a.q)}</b> ${a.ok ? '✅' : '❌'}
         ${a.o.map((o, j) => `<button class="opt ${j === a.answer ? 'right' : (j === a.given ? 'wrong' : '')}" disabled>${'কখগঘ'[j]}. ${esc(o)}</button>`).join('')}
@@ -1304,7 +1407,18 @@ async function viewAdmin() {
       <td>${s.expiry ? new Date(s.expiry).toLocaleDateString('bn-BD') : '—'}</td>
       <td><button class="small" data-reset-pin="${s.id}" data-student-name="${esc(s.name)}" data-student-phone="${esc(s.phone)}">PIN রিসেট</button> ${s.blocked ? `<button class="small" data-unblock="${s.id}" data-student-name="${esc(s.name)}">✅ আনব্লক</button>` : `<button class="small red" data-block="${s.id}" data-student-name="${esc(s.name)}">🚫 ব্লক</button>`}</td></tr>`).join('') || '<tr><td colspan="7">এখনো কোনো শিক্ষার্থী নেই</td></tr>'}</table></div></section>`;
   } else if (adminTab === 'exams') {
-    body = `<section class="adm-panel"><h3 class="adm-panel-head">📝 পরীক্ষা ও প্রশ্ন</h3>
+    const dl = adminData.dailyLive || { enabled: true, premiumOnly: false, participants: [] };
+    body = `<section class="adm-panel"><h3 class="adm-panel-head">🔴 প্রতিদিন রাত ৮টার লাইভ পরীক্ষা</h3>
+    <p class="muted">প্রতিদিন রাত ৮টায় (যোগ দেওয়া ৮:০০–৮:২৫), ২৫ প্রশ্ন, ২৫ মিনিট, সবার একই প্রশ্ন, একজন একবারই। ফ্রি পরীক্ষা থেকে কাটে না।</p>
+    <label class="remember-row"><input type="checkbox" id="dailyLiveEnabled" ${dl.enabled ? 'checked' : ''}> <span>লাইভ পরীক্ষা চালু আছে</span></label>
+    <label class="remember-row"><input type="checkbox" id="dailyLivePremiumOnly" ${dl.premiumOnly ? 'checked' : ''}> <span>শুধু Premium শিক্ষার্থীরা দিতে পারবে (টিক না দিলে সবার জন্য খোলা)</span></label>
+    <button id="dailyLiveSave">সেটিংস সেভ করো</button><div id="dailyLiveAdminMsg"></div>
+    <h4 class="adm-subhead">আজকের অংশগ্রহণকারী (${bn((dl.participants || []).length)} জন)</h4>
+    ${(dl.participants || []).length ? `<div class="adm-table-wrap"><table><tr><th>র‍্যাংক</th><th>শিক্ষার্থী</th><th>নম্বর</th><th>নম্বর (মোবাইল)</th><th>সময়</th></tr>
+      ${dl.participants.map(r => `<tr><td>${bn(r.rank)}</td><td><b>${esc(r.name)}</b></td><td>${bn(r.score)}/${bn(r.total)}</td><td>${esc(r.phone || '')}</td><td>${fmtDuration(r.durationSec)}</td></tr>`).join('')}</table></div>`
+      : '<p class="muted">আজ এখনো কেউ জমা দেয়নি।</p>'}
+    </section>
+    <section class="adm-panel"><h3 class="adm-panel-head">📝 পরীক্ষা ও প্রশ্ন</h3>
     <button id="newSet">+ নতুন পরীক্ষা বানাও</button>
     ${adminData.examSets.map(e => `<p><b>${esc(e.title)}</b> (${esc(e.subject)}, ${bn(e.count)} প্রশ্ন)
       <span class="badge ${e.status === 'live' ? 'active' : ''}">${e.status === 'live' ? '🔴 লাইভ' : 'ড্রাফট'}</span>
@@ -1397,6 +1511,17 @@ async function viewAdmin() {
   document.querySelectorAll('[data-unblock]').forEach(b => b.onclick = () => { if (confirm('✅ ' + b.dataset.studentName + '-কে আনব্লক করবে?\nআনব্লক করলে সে আবার সাইন ইন করে পরীক্ষা দিতে পারবে।')) withLoading(async () => { try { const d = await api('/api/admin/students/' + encodeURIComponent(b.dataset.unblock) + '/block', { body: { blocked: false } }, true); alert(d.message); await viewAdmin(); } catch (e) { alert(e.message); } }, b); });
   const search = $('#search');
   if (search) search.oninput = () => document.querySelectorAll('#st tr[data-s]').forEach(r => r.style.display = r.dataset.s.includes(search.value) ? '' : 'none');
+  if ($('#dailyLiveSave')) $('#dailyLiveSave').onclick = e => withLoading(async () => {
+    try {
+      const d = await api('/api/admin/live-settings', { body: {
+        enabled: $('#dailyLiveEnabled').checked,
+        premiumOnly: $('#dailyLivePremiumOnly').checked } }, true);
+      adminData.dailyLive = { ...(adminData.dailyLive || {}), ...d.dailyLive };
+      msg('#dailyLiveAdminMsg', 'সেভ হয়েছে ✅ ' + (d.dailyLive.enabled
+        ? (d.dailyLive.premiumOnly ? 'লাইভ পরীক্ষা চালু, শুধু Premium-দের জন্য।' : 'লাইভ পরীক্ষা চালু, সবার জন্য খোলা।')
+        : 'লাইভ পরীক্ষা বন্ধ করা হয়েছে।'), true);
+    } catch (err) { msg('#dailyLiveAdminMsg', err.message); }
+  }, e.currentTarget);
   if ($('#newSet')) $('#newSet').onclick = () => setForm(null);
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => setForm(adminData.examSets.find(e => e.id === b.dataset.edit)));
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (confirm('পরীক্ষাটি মুছে ফেলবে?')) withLoading(async () => { try { await api('/api/admin/exam-sets/' + b.dataset.del, { method: 'DELETE' }, true); await viewAdmin(); } catch (e) { alert(e.message); } }, b); });

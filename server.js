@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const BANK = require('./questions');
 const PASTQ = require('./pastq');
+const LIVE_SETS = require('./live-questions'); // prepared daily-live sets by date
 const ICONS = require('./icons'); // PWA icons as base64 text (snapshot push is text-only)
 
 const PORT = process.env.PORT || 3000;
@@ -16,7 +17,7 @@ const PAY_NUMBER = process.env.PAY_NUMBER || '01760655353';
 const PRICE = 100, DAYS = 30;
 const DATA_FILE = path.join(__dirname, 'data.json');
 
-let state = { admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {} };
+let state = { admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {}, dailyLive: { enabled: true, premiumOnly: false } };
 let pool = null;
 let txClient = null; // request-scoped Postgres client holding the advisory lock
 // Credential snapshot taken at load/reload time. save() uses it to guarantee a
@@ -62,7 +63,7 @@ async function save() {
 async function reloadState() {
   if (!pool) return false;
   const r = await (txClient || pool).query('SELECT data FROM jf_state WHERE id=1');
-  if (r.rows[0]) state = Object.assign({ admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {} }, r.rows[0].data);
+  if (r.rows[0]) state = Object.assign({ admin: null, students: [], payments: [], examSets: [], results: [], mergedInto: {}, dailyLive: { enabled: true, premiumOnly: false } }, r.rows[0].data);
   snapshotCredentials();
   return mergeDuplicateStudents();
 }
@@ -709,6 +710,207 @@ app.get('/api/leaderboard', (req, res) => {
     me: (() => { const m = lb.rows.find(r => r.studentId === s.id); return m ? (({ studentId, ...r }) => r)(m) : null; })() });
 });
 
+
+// ---------- daily live exam (প্রতিদিন রাত ৮টার লাইভ পরীক্ষা) ----------
+// Every day 20:00 Asia/Dhaka: join window 20:00-20:25, 25 questions,
+// 25 minutes, mixed subjects, SAME set for everyone that day (fair
+// leaderboard), one attempt per student per day enforced server-side.
+// It never consumes the 3 free model tests. Access defaults to open for
+// all logged-in students; the owner can switch it to Premium-only or
+// turn it off from the admin panel (state.dailyLive, additive only).
+// The Friday mobile-recharge prize was suspended by the owner on
+// 2026-12-31: no prize is promised anywhere in the app.
+// JF_TEST_NOW_MS exists only so the local test suite can run the 8 PM
+// flow with a fake clock; it is never set in production.
+const liveNowMs = () => {
+  const t = Number(process.env.JF_TEST_NOW_MS);
+  return Number.isFinite(t) && t > 0 ? t : Date.now();
+};
+const DHAKA_OFFSET_MS = 6 * 3600e3; // Bangladesh has no DST
+function dhakaDateStr(ms) {
+  const d = new Date(ms + DHAKA_OFFSET_MS);
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+function liveWindowFor(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const startMs = Date.UTC(y, m - 1, d, 20, 0, 0) - DHAKA_OFFSET_MS; // 20:00 Dhaka
+  return { date: dateStr, startMs, joinEndMs: startMs + 25 * 60e3 };
+}
+function dailyLiveSettings() {
+  if (!state.dailyLive || typeof state.dailyLive !== 'object')
+    state.dailyLive = { enabled: true, premiumOnly: false };
+  return { enabled: state.dailyLive.enabled !== false,
+    premiumOnly: state.dailyLive.premiumOnly === true };
+}
+// Deterministic per-day set: balanced across the four banks (7/6/6/6,
+// the extra question rotates by day), each bank read in strides of 7 so
+// consecutive days never repeat a question until the whole 55-question
+// bank cycle is exhausted (~8 days), then the oldest cycle repeats.
+// Same set + same order for every student that day.
+function seededShuffle(arr, seedStr) {
+  let h = 2166136261;
+  for (const c of seedStr) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13;
+    return ((h >>> 0) % 100000) / 100000; };
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function dailySetFor(dateStr) {
+  if (Array.isArray(LIVE_SETS[dateStr]) && LIVE_SETS[dateStr].length)
+    return LIVE_SETS[dateStr].slice(0, 25);
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dayNum = Math.floor(Date.UTC(y, m - 1, d) / 864e5);
+  const subjects = ['bangla', 'english', 'gk', 'math'];
+  const extra = ((dayNum % 4) + 4) % 4;
+  const picked = [];
+  subjects.forEach((subj, i) => {
+    const bank = BANK[subj];
+    const take = i === extra ? 7 : 6;
+    const offset = (((dayNum * 7 + 5) % bank.length) + bank.length) % bank.length; // +5 phase: tonight's set shares no question with the prepared 2027-01-01 set
+    for (let k = 0; k < take; k++) picked.push(bank[(offset + k) % bank.length]);
+  });
+  return seededShuffle(picked, 'daily-live-' + dateStr);
+}
+function dailyLeaderboard(dateStr) {
+  const rows = state.results
+    .filter(r => r.subject === 'daily-live' && r.liveDate === dateStr)
+    .map(r => {
+      const st = state.students.find(x => x.id === r.studentId);
+      return { studentId: r.studentId, name: st ? st.name : 'শিক্ষার্থী',
+        photo: st ? (st.photo || '') : '', score: r.score, correct: r.correct,
+        total: r.total, durationSec: r.durationSec ?? null, created: r.created };
+    })
+    .sort((a, b) => b.score - a.score ||
+      (a.durationSec ?? 1e9) - (b.durationSec ?? 1e9) ||
+      String(a.created).localeCompare(String(b.created)))
+    .map((r, i) => ({ rank: i + 1, ...r }));
+  return rows;
+}
+function liveStatusFor(s) {
+  const now = liveNowMs();
+  const today = dhakaDateStr(now);
+  const win = liveWindowFor(today);
+  const settings = dailyLiveSettings();
+  const access = examAccess(s);
+  const myResult = state.results.find(r =>
+    r.studentId === s.id && r.subject === 'daily-live' && r.liveDate === today) || null;
+  const staging = Object.entries(state._staging || {})
+    .find(([, st]) => st.studentId === s.id && st.kind === 'daily-live' && st.liveDate === today);
+  let phase;
+  if (!settings.enabled) phase = 'disabled';
+  else if (now < win.startMs) phase = 'before';
+  else if (now <= win.joinEndMs) phase = 'open';
+  else phase = 'closed';
+  const rows = dailyLeaderboard(today);
+  const meRow = rows.find(r => r.studentId === s.id) || null;
+  return {
+    enabled: settings.enabled, premiumOnly: settings.premiumOnly,
+    premium: access.premium, date: today, phase, serverNow: now,
+    startsAt: new Date(win.startMs).toISOString(),
+    joinEndsAt: new Date(win.joinEndMs).toISOString(),
+    tomorrowStartsAt: new Date(win.startMs + 864e5).toISOString(),
+    questions: 25, durationMin: 25,
+    attempted: !!myResult || !!staging, submitted: !!myResult,
+    myResult: myResult ? { score: myResult.score, correct: myResult.correct,
+      wrong: myResult.wrong, total: myResult.total, durationSec: myResult.durationSec ?? null } : null,
+    leaderboard: { date: today, participants: rows.length,
+      top: rows.slice(0, 10).map(({ studentId, ...r }) => r),
+      me: meRow ? (({ studentId, ...r }) => r)(meRow) : null },
+  };
+}
+app.get('/api/live/status', (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
+  res.json(liveStatusFor(s));
+});
+app.post('/api/live/start', wrap(async (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
+  const settings = dailyLiveSettings();
+  if (!settings.enabled)
+    return res.status(403).json({ error: 'আজকের লাইভ পরীক্ষা বন্ধ আছে।', code: 'LIVE_DISABLED' });
+  const access = examAccess(s);
+  if (settings.premiumOnly && !access.premium)
+    return res.status(403).json({
+      error: `আজকের লাইভ পরীক্ষা শুধু Premium শিক্ষার্থীদের জন্য। ${PREMIUM_OFFER} নিলে অংশ নিতে পারবে।`,
+      code: 'PREMIUM_ONLY', access });
+  const now = liveNowMs();
+  const today = dhakaDateStr(now);
+  const win = liveWindowFor(today);
+  if (now < win.startMs)
+    return res.status(403).json({ error: 'লাইভ পরীক্ষা আজ রাত ৮টায় শুরু হবে।', code: 'LIVE_NOT_OPEN',
+      startsAt: new Date(win.startMs).toISOString() });
+  if (now > win.joinEndMs)
+    return res.status(403).json({ error: 'আজকের লাইভ পরীক্ষায় যোগ দেওয়ার সময় শেষ। আগামীকাল রাত ৮টায় আবার হবে।',
+      code: 'LIVE_CLOSED', tomorrowStartsAt: new Date(win.startMs + 864e5).toISOString() });
+  const already = state.results.find(r =>
+    r.studentId === s.id && r.subject === 'daily-live' && r.liveDate === today);
+  if (already)
+    return res.status(403).json({ error: 'আজকের লাইভ পরীক্ষা তুমি ইতিমধ্যে দিয়েছো। আগামীকাল রাত ৮টায় আবার দিতে পারবে।',
+      code: 'LIVE_ALREADY_DONE' });
+  state._staging = state._staging || {};
+  // Resume the same single attempt if the app was closed mid-exam.
+  const existing = Object.entries(state._staging)
+    .find(([, st]) => st.studentId === s.id && st.kind === 'daily-live' && st.liveDate === today);
+  if (existing) {
+    const [examId, st] = existing;
+    const remainingSec = Math.max(0, Math.round((st.deadlineMs - now) / 1000));
+    return res.json({ title: st.title, subject: 'daily-live', examId, liveDate: today,
+      resumed: true, durationSec: remainingSec,
+      questions: st.questions.map(q => ({ q: q.q, o: q.o })), access, student: pubStudent(s) });
+  }
+  const questions = dailySetFor(today);
+  const qids = questions.map(qidOf);
+  // Mark seen so model tests do not immediately repeat these questions.
+  const seen = seenMap(s);
+  qids.forEach((k, i) => { seen[k] = now + i; });
+  s.lastQ = qids; s.lastExamAt = now;
+  const examId = id();
+  state._staging[examId] = { studentId: s.id, kind: 'daily-live', liveDate: today,
+    title: 'প্রতিদিনের লাইভ পরীক্ষা — রাত ৮টা', subject: 'daily-live',
+    questions, qids, created: now, startedAtMs: now, deadlineMs: now + 25 * 60e3 };
+  await save(); // freeUsed untouched: live exam never consumes free tests
+  res.json({ title: state._staging[examId].title, subject: 'daily-live', examId,
+    liveDate: today, durationSec: 25 * 60,
+    questions: questions.map(q => ({ q: q.q, o: q.o })), access, student: pubStudent(s) });
+}));
+app.post('/api/live/submit', wrap(async (req, res) => {
+  const s = needStudent(req, res); if (!s) return;
+  const { examId, answers = [] } = req.body || {};
+  const st = (state._staging || {})[examId];
+  if (!st || st.studentId !== s.id || st.kind !== 'daily-live')
+    return res.status(400).json({ error: 'লাইভ পরীক্ষার তথ্য পাওয়া যায়নি।', code: 'LIVE_NOT_FOUND' });
+  const dup = state.results.find(r =>
+    r.studentId === s.id && r.subject === 'daily-live' && r.liveDate === st.liveDate);
+  if (dup) { delete state._staging[examId]; await save();
+    return res.status(403).json({ error: 'আজকের লাইভ পরীক্ষা তুমি ইতিমধ্যে জমা দিয়েছো।', code: 'LIVE_ALREADY_DONE' }); }
+  const now = liveNowMs();
+  const durationSec = Math.min(25 * 60, Math.max(1, Math.round((now - st.startedAtMs) / 1000)));
+  let correct = 0, wrong = 0;
+  const analysis = st.questions.map((q, i) => {
+    const given = answers[i] === undefined ? -1 : answers[i];
+    const ok = given === q.a; if (ok) correct++; else if (given >= 0) wrong++;
+    return { q: q.q, o: q.o, given, answer: q.a, ok, explanation: q.e || '', src: q.src || '' };
+  });
+  const result = { id: id(), studentId: s.id, title: st.title, subject: 'daily-live',
+    liveDate: st.liveDate, score: correct, total: st.questions.length, correct, wrong,
+    durationSec, qids: st.qids, created: new Date(now).toISOString() };
+  state.results.push(result);
+  delete state._staging[examId];
+  await save();
+  const status = liveStatusFor(s);
+  res.json({ result, analysis, leaderboard: status.leaderboard,
+    tomorrowStartsAt: status.tomorrowStartsAt, access: examAccess(s), student: pubStudent(s) });
+}));
+// Owner controls: on/off + open-to-all vs Premium-only. Admin only.
+app.post('/api/admin/live-settings', wrap(async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  const b = req.body || {};
+  state.dailyLive = { enabled: b.enabled !== false, premiumOnly: b.premiumOnly === true };
+  await save();
+  res.json({ ok: true, dailyLive: dailyLiveSettings() });
+}));
+
 // ---------- admin ----------
 app.post('/api/admin/setup', wrap(async (req, res) => {
   if (state.admin) return res.status(400).json({ error: 'অ্যাডমিন অ্যাকাউন্ট আগেই খোলা আছে; লগইন করো', code: 'ADMIN_ALREADY_SETUP' });
@@ -863,6 +1065,9 @@ app.get('/api/admin/dashboard', wrap(async (req, res) => {
     },
     admin: { phone: state.admin ? state.admin.phone : null, photo: state.admin ? (state.admin.photo || '') : '' },
     students, payments, leaderboard: weeklyLeaderboard(),
+    dailyLive: { ...dailyLiveSettings(), date: dhakaDateStr(liveNowMs()),
+      participants: dailyLeaderboard(dhakaDateStr(liveNowMs()))
+        .map(r => ({ ...r, phone: (state.students.find(x => x.id === r.studentId) || {}).phone || '' })) },
     examSets: state.examSets.map(e => ({ ...e, count: e.questions.length })),
   });
 }));
@@ -899,4 +1104,5 @@ app.delete('/api/admin/exam-sets/:id', async (req, res) => {
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 const ready = initDb();
 if (require.main === module) ready.then(() => app.listen(PORT, () => console.log('Job Fighter BD চলছে: http://localhost:' + PORT)));
-module.exports = { app, ready };
+module.exports = { app, ready,
+  _test: { dailySetFor, liveWindowFor, dhakaDateStr, dailyLeaderboard } };

@@ -500,3 +500,14 @@ body.login-mode main#app{max-width:480px;padding:0}
   .vg-podium .p1,.vg-tap-target,.vg-finger,.vg-ripple,.vg-tiles span.sel,.vg-opts span.sel,
   .vg-progress-dots span.done,.vg-score{animation:none}
 }
+
+/* Daily 8 PM live exam card + leaderboard */
+.daily-live{border:2px solid #f3b8b8;background:linear-gradient(180deg,#fff7f7,#ffffff)}
+.daily-live-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.daily-live-head h3{margin:0;color:#b91c1c}
+.daily-live-head span{font-size:13px;font-weight:700;color:#0d5c2e;background:#e2f5e4;border-radius:999px;padding:4px 10px}
+.daily-live-sub{margin:8px 0;color:#334155}
+.daily-live-count{color:#b91c1c;font-size:18px}
+.daily-live-join{width:100%;background:linear-gradient(135deg,#e11d2e,#b91c1c);color:#fff;font-size:18px;font-weight:800;padding:14px;border:none;border-radius:14px;cursor:pointer;box-shadow:0 6px 16px rgba(185,28,28,.35)}
+.daily-live-join:active{transform:scale(.98)}
+.daily-board{margin-top:12px}

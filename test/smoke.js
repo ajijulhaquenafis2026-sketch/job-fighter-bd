@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v19', 
+  check('manifest + theme-color match splash green, SW cache v20', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v19') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v20') && swText.includes('isCode'));
   check('app link share/copy inside app on login + student home (navigator.share + clipboard fallback)',
     appJs.includes("const APP_LINK = 'https://job-fighter-bd.vercel.app/'") &&
     appJs.includes('🔗 অ্যাপের লিংক শেয়ার করো') && appJs.includes('data-share-app-link') &&
@@ -70,7 +70,15 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('navigator.clipboard.writeText(APP_LINK)') &&
     appJs.includes("shareAppLinkHTML('als-login')") && appJs.includes("shareAppLinkHTML('home-anim')") &&
     (appJs.match(/bindShareAppLink\(\);/g) || []).length >= 2);
-  check('weekly live-quiz text notice on login + student home', appJs.includes('প্রতি সপ্তাহে') && appJs.includes('শুক্রবার রাত ৮টায়') && appJs.includes('৩ জন বিজয়ী') && appJs.includes('মোবাইল রিচার্জ!') && appJs.includes("liveQuizNoticeHTML('lqn-login')") && appJs.includes("liveQuizNoticeHTML('home-anim')"));
+  check('daily live-exam text notice on login + student home, no recharge prize anywhere',
+    appJs.includes('প্রতিদিন রাত ৮টায়') && appJs.includes('লাইভ পরীক্ষা') &&
+    appJs.includes('লিডারবোর্ডে') && !appJs.includes('রিচার্জ') && !appJs.includes('শুক্রবার') &&
+    appJs.includes("liveQuizNoticeHTML('lqn-login')") && appJs.includes("liveQuizNoticeHTML('home-anim')") &&
+    appJs.includes('dailyLiveCardHTML') && appJs.includes("api('/api/live/status')") &&
+    appJs.includes("api('/api/live/start'") && appJs.includes("api('/api/live/submit'") &&
+    appJs.includes('dailyLeaderboardHTML') && appJs.includes('data-live-countdown') &&
+    appJs.includes('dailyLiveEnabled') && appJs.includes('dailyLivePremiumOnly') &&
+    appJs.includes("api('/api/admin/live-settings'") );
   check('back button on every screen + phone/browser back (pushState/popstate, root-only exit)',
     appJs.includes('data-app-back') && appJs.includes('← পিছনে') &&
     (appJs.match(/backBarHTML\(\)/g) || []).length >= 10 &&
@@ -89,7 +97,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     ['Premium বাটনে চাপ দাও','Send Money করো','TrxID-টা লিখে রাখো','তথ্য দিয়ে রিকোয়েস্ট পাঠাও','অ্যাডমিন অ্যাকসেপ্ট করলেই চালু','01760655353']
       .every(x => appJs.includes(x)) &&
     ['ফ্রি অ্যাকাউন্ট খোলো','সাইন ইন করো','হোম পেজ','বিষয় বেছে নাও','সাবমিট','রেজাল্ট আর বিশ্লেষণ',
-     'বিগত সালের প্রশ্ন','শুক্রবারের লাইভ কুইজ','সাপ্তাহিক লিডারবোর্ড','Premium','TrxID','প্রোফাইল আর সাহায্য','WhatsApp']
+     'বিগত সালের প্রশ্ন','প্রতিদিন রাত ৮টার লাইভ পরীক্ষা','সাপ্তাহিক লিডারবোর্ড','Premium','TrxID','প্রোফাইল আর সাহায্য','WhatsApp']
       .every(x => appJs.includes(x)) &&
     appJs.includes('vg-finger') && appJs.includes('vg-ripple') && appJs.includes('id="vgPlay"') &&
     appJs.includes('id="vgPrev"') && appJs.includes('id="vgNext"') && appJs.includes('vg-progress-bar') &&
@@ -101,7 +109,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
      '@keyframes vgFingerTap','@keyframes vgRipple','@keyframes vgStepIn','.vg-progress-bar','.vg-dot.sel','.vg-play']
       .every(x => styleCss.includes(x)));
   check('back button styles present', styleCss.includes('.back-btn') && styleCss.includes('#navToast'));
-  check('live-quiz notice is attractive text only', styleCss.includes('.live-quiz-notice') && styleCss.includes('background-clip:text'));
+  check('live-quiz notice is attractive text only', styleCss.includes('.live-quiz-notice') && styleCss.includes('background-clip:text') && styleCss.includes('.daily-live-join') && styleCss.includes('.daily-live-count'));
   check('app link share styles present', styleCss.includes('.app-link-share') && styleCss.includes('.als-btns') && styleCss.includes('.als-link'));
   check('book page-flipping loading overlay (লোড হচ্ছে + aria + finally hide)', 
     appJs.includes('loadingOverlay') && appJs.includes('লোড হচ্ছে') &&
@@ -111,7 +119,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     styleCss.includes('.book-flip') && appJs.includes('book-loader') && !appJs.includes('loading-ring'));
   check('loading wired to login/signup/submit/accept/reject/refresh, double-submit blocked', 
     appJs.includes("api('/api/login'") && appJs.includes("api('/api/signup'") &&
-    appJs.includes("withLoading(() => api('/api/exams/submit'") &&
+    appJs.includes("api('/api/exams/submit'") && appJs.includes("api('/api/live/submit'") &&
     appJs.includes("action: 'approve'") && appJs.includes("action: 'reject'") &&
     appJs.includes('withLoading(() => viewStatus()') && appJs.includes('withLoading(() => viewAdmin(), b)') &&
     appJs.includes('if (btn && btn.disabled) return') && appJs.includes('if (submitting) return'));
@@ -147,7 +155,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v19") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v20") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -720,6 +728,117 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
   check('admin setup (normalized number) then login works', setup3.status === 200 && login3.status === 200);
   srv3.kill();
   await wait(300);
+
+  // ---------- daily 8 PM live exam (fake clock, local only) ----------
+  const liveTest = require('../server.js')._test;
+  const setDec31 = liveTest.dailySetFor('2026-12-31');
+  const setJan1 = liveTest.dailySetFor('2027-01-01');
+  const setJan2 = liveTest.dailySetFor('2027-01-02');
+  const qSet = a => new Set(a.map(q => q.q));
+  const overlapN = (a, b) => [...qSet(a)].filter(q => qSet(b).has(q)).length;
+  check('daily set: 25 unique, prepared 2027-01-01 set used, consecutive days no repeat',
+    setDec31.length === 25 && qSet(setDec31).size === 25 &&
+    setJan1.length === 25 && setJan1[0].q.includes('অগ্নিবীণা') &&
+    overlapN(setDec31, setJan1) === 0 && overlapN(setJan1, setJan2) === 0 &&
+    overlapN(setJan2, liveTest.dailySetFor('2027-01-03')) === 0);
+  check('live window is 20:00-20:25 Asia/Dhaka',
+    new Date(liveTest.liveWindowFor('2026-12-31').startMs).toISOString() === '2026-12-31T14:00:00.000Z' &&
+    liveTest.liveWindowFor('2026-12-31').joinEndMs - liveTest.liveWindowFor('2026-12-31').startMs === 25 * 60e3 &&
+    liveTest.dhakaDateStr(Date.UTC(2026, 11, 31, 14, 5)) === '2026-12-31');
+  // Before 20:00: countdown phase, join refused.
+  fs.writeFileSync(path.join(root, 'data.json'),
+    JSON.stringify({ admin: null, students: [], payments: [], examSets: [], results: [] }));
+  const envBefore = { ...process.env, PORT: 3459, APP_SECRET: 'test-secret', ADMIN_SETUP_KEY: 'setup123',
+    JF_TEST_NOW_MS: String(Date.UTC(2026, 11, 31, 13, 0)) }; // 19:00 Dhaka
+  delete envBefore.DATABASE_URL;
+  const srvBefore = spawn('node', ['server.js'], { cwd: root, env: envBefore });
+  await wait(1200);
+  const B4 = 'http://localhost:3459';
+  const earlySu = await callB(B4, '/api/free-signup', { name: 'Early', phone: '01412345678', pin: '1234' });
+  const earlyStatus = await callB(B4, '/api/live/status', null, earlySu.data.token);
+  const earlyStart = await callB(B4, '/api/live/start', {}, earlySu.data.token);
+  check('daily live before 20:00: countdown phase, join refused, free tests untouched',
+    earlyStatus.data.phase === 'before' && earlyStatus.data.enabled === true &&
+    earlyStatus.data.premiumOnly === false &&
+    earlyStatus.data.startsAt === '2026-12-31T14:00:00.000Z' &&
+    earlyStart.status === 403 && earlyStart.data.code === 'LIVE_NOT_OPEN' &&
+    earlySu.data.student.freeRemaining === 3);
+  srvBefore.kill(); await wait(400);
+  // 20:05 Dhaka: open window, two students, same set, one attempt, leaderboard.
+  fs.writeFileSync(path.join(root, 'data.json'),
+    JSON.stringify({ admin: null, students: [], payments: [], examSets: [], results: [] }));
+  const envLive = { ...process.env, PORT: 3460, APP_SECRET: 'test-secret', ADMIN_SETUP_KEY: 'setup123',
+    JF_TEST_NOW_MS: String(Date.UTC(2026, 11, 31, 14, 5)) }; // 20:05 Dhaka
+  delete envLive.DATABASE_URL;
+  const srvLive = spawn('node', ['server.js'], { cwd: root, env: envLive });
+  await wait(1200);
+  const B5 = 'http://localhost:3460';
+  const liveA = await callB(B5, '/api/free-signup', { name: 'Live A', phone: '01412345678', pin: '1234' });
+  const liveB = await callB(B5, '/api/free-signup', { name: 'Live B', phone: '01512345678', pin: '1234' });
+  const statusA = await callB(B5, '/api/live/status', null, liveA.data.token);
+  const startA = await callB(B5, '/api/live/start', {}, liveA.data.token);
+  const startB = await callB(B5, '/api/live/start', {}, liveB.data.token);
+  check('daily live open 20:05: same 25 questions for everyone, no answers leaked, free untouched',
+    statusA.data.phase === 'open' && startA.status === 200 && startB.status === 200 &&
+    startA.data.questions.length === 25 &&
+    JSON.stringify(startA.data.questions) === JSON.stringify(startB.data.questions) &&
+    startA.data.questions.every(q => q.a === undefined) &&
+    startA.data.student.freeRemaining === 3 && startA.data.durationSec === 1500);
+  const resumeA = await callB(B5, '/api/live/start', {}, liveA.data.token);
+  check('daily live re-join resumes the same single attempt',
+    resumeA.status === 200 && resumeA.data.resumed === true && resumeA.data.examId === startA.data.examId);
+  const answerOf = qtext => {
+    for (const k of ['bangla', 'english', 'gk', 'math']) {
+      const hit = BANK[k].find(q => q.q === qtext);
+      if (hit) return hit.a;
+    }
+    return 0;
+  };
+  const rightAnswers = startA.data.questions.map(q => answerOf(q.q));
+  const wrongAnswers = rightAnswers.map(a => (a + 1) % 4);
+  const submitB = await callB(B5, '/api/live/submit', { examId: startB.data.examId, answers: wrongAnswers }, liveB.data.token);
+  const submitA = await callB(B5, '/api/live/submit', { examId: startA.data.examId, answers: rightAnswers }, liveA.data.token);
+  check('daily live submit: result + analysis + daily leaderboard ordering (score, then time)',
+    submitA.status === 200 && submitA.data.result.score === 25 && submitA.data.analysis.length === 25 &&
+    submitB.data.result.score === 0 &&
+    submitA.data.leaderboard.participants === 2 &&
+    submitA.data.leaderboard.top[0].name === 'Live A' && submitA.data.leaderboard.top[0].rank === 1 &&
+    submitA.data.leaderboard.top[1].name === 'Live B' &&
+    submitA.data.leaderboard.me.rank === 1 &&
+    submitA.data.student.freeRemaining === 3);
+  const againA = await callB(B5, '/api/live/start', {}, liveA.data.token);
+  const statusAfter = await callB(B5, '/api/live/status', null, liveA.data.token);
+  check('daily live one attempt per day enforced server-side; status shows submitted + leaderboard',
+    againA.status === 403 && againA.data.code === 'LIVE_ALREADY_DONE' &&
+    statusAfter.data.submitted === true && statusAfter.data.myResult.score === 25 &&
+    statusAfter.data.leaderboard.me.rank === 1);
+  // No-repeat: live questions are marked seen, next model test avoids them.
+  const modelAfterLive = await callB(B5, '/api/exams/start', { subject: 'mixed', count: 25 }, liveA.data.token);
+  const liveQTexts = new Set(startA.data.questions.map(q => q.q));
+  check('daily live questions marked seen (model test does not repeat them; free count normal)',
+    modelAfterLive.status === 200 &&
+    modelAfterLive.data.questions.every(q => !liveQTexts.has(q.q)) &&
+    modelAfterLive.data.student.freeRemaining === 2);
+  // Admin toggles: Premium-only blocks free, off disables; student cannot toggle.
+  const liveAdmin = await callB(B5, '/api/admin/setup', { phone: '01760655353', password: 'adminpass', setupKey: 'setup123' });
+  const stuToggle = await callB(B5, '/api/admin/live-settings', { enabled: false }, liveA.data.token);
+  const premOnly = await callB(B5, '/api/admin/live-settings', { enabled: true, premiumOnly: true }, liveAdmin.data.token);
+  const liveC = await callB(B5, '/api/free-signup', { name: 'Live C', phone: '01612345678', pin: '1234' });
+  const blockedC = await callB(B5, '/api/live/start', {}, liveC.data.token);
+  const dashLive = await callB(B5, '/api/admin/dashboard', null, liveAdmin.data.token);
+  check('admin toggle Premium-only blocks free student; dashboard shows settings + participants',
+    stuToggle.status === 403 && premOnly.status === 200 && premOnly.data.dailyLive.premiumOnly === true &&
+    blockedC.status === 403 && blockedC.data.code === 'PREMIUM_ONLY' &&
+    dashLive.data.dailyLive.premiumOnly === true &&
+    dashLive.data.dailyLive.participants.length === 2 &&
+    dashLive.data.dailyLive.participants[0].name === 'Live A');
+  const turnOff = await callB(B5, '/api/admin/live-settings', { enabled: false, premiumOnly: false }, liveAdmin.data.token);
+  const statusOff = await callB(B5, '/api/live/status', null, liveC.data.token);
+  const startOff = await callB(B5, '/api/live/start', {}, liveC.data.token);
+  check('admin on/off switch disables daily live exam',
+    turnOff.status === 200 && statusOff.data.phase === 'disabled' &&
+    startOff.status === 403 && startOff.data.code === 'LIVE_DISABLED');
+  srvLive.kill(); await wait(300);
   try { fs.unlinkSync(path.join(root, 'data.json')); } catch {}
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
   process.exit(fails ? 1 : 0);
