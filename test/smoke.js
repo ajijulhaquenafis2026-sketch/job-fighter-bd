@@ -59,10 +59,10 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('window.__jfHideSplash()') && !appJs.includes('id="splash"'));
   check('splash respects prefers-reduced-motion (static/short)', 
     homeText.includes('@media(prefers-reduced-motion:reduce)') && homeText.includes('reduced ? 350 : 1600'));
-  check('manifest + theme-color match splash green, SW cache v23', 
+  check('manifest + theme-color match splash green, SW cache v24', 
     manJson.background_color === '#073d1c' && manJson.theme_color === '#0d5c2e' &&
     homeText.includes('<meta name="theme-color" content="#0d5c2e">') &&
-    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v23') && swText.includes('isCode'));
+    homeText.includes('/manifest.webmanifest?v=3') && swText.includes('job-fighter-bd-v24') && swText.includes('isCode'));
   check('app link share/copy inside app on login + student home (navigator.share + clipboard fallback)',
     appJs.includes("const APP_LINK = 'https://job-fighter-bd.vercel.app/'") &&
     appJs.includes('🔗 অ্যাপের লিংক শেয়ার করো') && appJs.includes('data-share-app-link') &&
@@ -171,7 +171,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     appJs.includes('id="pinEye"') && appJs.includes("e.key === 'Enter'") &&
     appJs.includes('function normPhone') && appJs.includes('AbortController') &&
     appJs.includes('viewLogin(loginMsg)') && styleCss.includes('.pin-eye') &&
-    swText.includes("job-fighter-bd-v23") && swText.includes('isCode'));
+    swText.includes("job-fighter-bd-v24") && swText.includes('isCode'));
   const cfg = await call('/api/config'); check('config pay number', cfg.data.payNumber === '01760655353');
   const su = await call('/api/signup', { name: 'টেস্ট শিক্ষার্থী', phone: '01812345678', pin: '1234', method: 'bKash', sender: '01812345678', trxid: 'TESTTRX001' });
   check('signup pending', su.status === 200 && su.data.student.status === 'pending');
@@ -252,10 +252,11 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     !('leaderboard' in dashLb.data) && !!dashLb.data.dailyLive &&
     Array.isArray(dashLb.data.dailyLive.participants) &&
     dashLb.data.totals.results >= 1);
-  const BANK = require('../questions');
-  check('each subject bank has 50+ unique questions', ['bangla', 'english', 'gk', 'math'].every(k =>
-    BANK[k].length >= 50 && new Set(BANK[k].map(q => q.q)).size === BANK[k].length &&
-    BANK[k].every(q => q.o.length === 4 && q.a >= 0 && q.a <= 3 && !!q.e)));
+  const BANK = require('../pool');
+  const poolTotal = ['bangla', 'english', 'gk', 'math'].reduce((a, k) => a + BANK[k].length, 0);
+  check('each subject pool 1000+ unique questions, total MCQ over 4000', ['bangla', 'english', 'gk', 'math'].every(k =>
+    BANK[k].length >= 1000 && new Set(BANK[k].map(q => q.q)).size === BANK[k].length &&
+    BANK[k].every(q => q.o.length === 4 && q.a >= 0 && q.a <= 3 && !!q.e)) && poolTotal > 4000);
   for (const subj of ['bangla', 'english', 'gk', 'math']) {
     const s25 = await call('/api/exams/start', { subject: subj, count: 25 }, su.data.token);
     const bankQs = new Set(BANK[subj].map(q => q.q));
@@ -287,7 +288,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     nr4.status === 403 && nr4.data.code === 'FREE_LIMIT_REACHED' &&
     nr3.data.student.freeUsed === 3 && nr3.data.student.freeRemaining === 0);
   const examsList = await call('/api/exams', null, su.data.token);
-  check('bank counts exposed for subject cards', examsList.data.banks && examsList.data.banks.mixed >= 200);
+  check('bank counts exposed for subject cards (1000+ per subject)', examsList.data.banks && examsList.data.banks.mixed > 4000 && examsList.data.banks.bangla >= 1000 && examsList.data.banks.english >= 1000 && examsList.data.banks.gk >= 1000 && examsList.data.banks.math >= 1000);
   // Admin profile photo: admin-only, persists in dashboard, removable.
   const tinyPhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==';
   const stuPhotoTry = await call('/api/admin/profile-photo', { photo: tinyPhoto }, su.data.token);
@@ -707,19 +708,33 @@ const check = (name, cond) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + nam
     pqFree1.status === 200 && pqFree1.data.questions.length === 10 &&
     pqFree2.status === 403 && pqFree2.data.code === 'PREMIUM_ONLY' &&
     pqFree1.data.student.freeRemaining === 3);
-  // Exhaustion fallback: math bank is 55. 25 + 25 unseen, third exam has
-  // only 5 unseen left, so it fills 20 least-recently-seen from the FIRST
-  // exam and still avoids the immediately previous (second) exam entirely.
+  // Enlarged pool: a fresh student taking the SAME subject three times
+  // (25 each) plus mixed must see zero repeats — the old 55-question
+  // bank recycled questions from the third exam.
   const exSu = await callB(B2, '/api/free-signup', { name:'Exhaust', phone:'01512345678', pin:'1234' });
   const ex1 = await callB(B2, '/api/exams/start', { subject:'math', count:25 }, exSu.data.token);
   const ex2 = await callB(B2, '/api/exams/start', { subject:'math', count:25 }, exSu.data.token);
   const ex3 = await callB(B2, '/api/exams/start', { subject:'math', count:25 }, exSu.data.token);
   const exSets = [ex1, ex2, ex3].map(r => new Set(r.data.questions.map(q => q.q)));
   const exOverlap = (a, b) => [...a].filter(q => b.has(q)).length;
-  check('exhaustion fallback: full exam, oldest-seen fill, previous exam avoided',
-    exSets.every(s => s.size === 25) && exOverlap(exSets[0], exSets[1]) === 0 &&
-    ex3.data.fresh === 5 && ex3.data.repeated === 20 &&
-    exOverlap(exSets[1], exSets[2]) === 0 && exOverlap(exSets[0], exSets[2]) === 20);
+  check('enlarged pool: 3 consecutive same-subject 25q exams, zero overlap, all fresh',
+    exSets.every(s2 => s2.size === 25) && exOverlap(exSets[0], exSets[1]) === 0 &&
+    exOverlap(exSets[0], exSets[2]) === 0 && exOverlap(exSets[1], exSets[2]) === 0 &&
+    ex1.data.fresh === 25 && ex2.data.fresh === 25 && ex3.data.fresh === 25 &&
+    ex3.data.repeated === 0);
+  // Exhaustion fallback (unit): tiny 30-question pool, 25 + 25 — second
+  // exam has only 5 unseen, fills 20 least-recently-seen from the first.
+  const unit = require('../server.js')._test;
+  const tinyPool = Array.from({ length: 30 }, (_, i) =>
+    ({ q: 'unit-q-' + i, o: ['a', 'b', 'c', 'd'], a: 0, e: 'x' }));
+  const fakeStudent = { id: 'unit-student', seenQ: {}, lastQ: [] };
+  const u1 = unit.pickNoRepeat(fakeStudent, [tinyPool], 25);
+  const u2 = unit.pickNoRepeat(fakeStudent, [tinyPool], 25);
+  const u1Set = new Set(u1.qids);
+  check('exhaustion fallback: full exam, oldest-seen fill only after pool exhausted',
+    u1.fresh === 25 && u1.repeated === 0 && u2.questions.length === 25 &&
+    u2.fresh === 5 && u2.repeated === 20 &&
+    u2.qids.filter(k => !u1Set.has(k)).length === 5);
   srv2.kill();
   await wait(400);
 

@@ -1101,6 +1101,7 @@ function runExam(exam, seconds, negative, opts = {}) {
   function render() {
     const start = page * per, qs = exam.questions.slice(start, start + per);
     app.innerHTML = `${backBarHTML()}${header()}<div class="card"><h3>${esc(exam.title)}</h3>
+      ${exam.repeated > 0 ? `<p class="muted">ℹ️ এই বিষয়ের সব নতুন প্রশ্ন তুমি আগেই দেখেছো, তাই সবচেয়ে পুরনো ${bn(exam.repeated)}টি প্রশ্ন আবার এসেছে।</p>` : ''}
       <p class="muted">পৃষ্ঠা ${bn(page + 1)}/${bn(pages)} ${seconds ? `• বাকি সময়: <b id="t">${bn(Math.floor(left/60))}:${bn(String(left%60).padStart(2,'0'))}</b>` : ''}</p>
       ${qs.map((q, i) => `<div style="margin:16px 0"><b>${bn(start + i + 1)}. ${esc(q.q)}</b>${q.src ? `<div class="muted" style="font-size:12.5px">📌 ${esc(q.src)}</div>` : ''}
         ${q.o.map((o, j) => `<button class="opt ${answers[start+i] === j ? 'sel' : ''}" data-q="${start+i}" data-o="${j}">${'কখগঘ'[j]}. ${esc(o)}</button>`).join('')}</div>`).join('')}

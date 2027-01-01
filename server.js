@@ -6,7 +6,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const BANK = require('./questions');
+const BANK = require('./pool'); // enlarged subject pools (~300/subject): built-in + past-years + new, deduped (pool.js)
 const PASTQ = require('./pastq');
 const LIVE_SETS = require('./live-questions'); // prepared daily-live sets by date
 const ICONS = require('./icons'); // PWA icons as base64 text (snapshot push is text-only)
@@ -707,10 +707,10 @@ function dailyLiveSettings() {
   return { enabled: state.dailyLive.enabled !== false,
     premiumOnly: state.dailyLive.premiumOnly === true };
 }
-// Deterministic per-day set: balanced across the four banks (7/6/6/6,
-// the extra question rotates by day), each bank read in strides of 7 so
-// consecutive days never repeat a question until the whole 55-question
-// bank cycle is exhausted (~8 days), then the oldest cycle repeats.
+// Deterministic per-day set: balanced across the four pools (7/6/6/6,
+// the extra question rotates by day), each pool read in strides of 7 so
+// consecutive days never repeat a question until the whole enlarged
+// pool cycle is exhausted (weeks), then the oldest cycle repeats.
 // Same set + same order for every student that day.
 function seededShuffle(arr, seedStr) {
   let h = 2166136261;
@@ -1324,4 +1324,4 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
 const ready = initDb();
 if (require.main === module) ready.then(() => app.listen(PORT, () => console.log('Job Fighter BD চলছে: http://localhost:' + PORT)));
 module.exports = { app, ready,
-  _test: { dailySetFor, liveWindowFor, dhakaDateStr, dailyLeaderboard, generateVapidKeys, encryptPushPayload, vapidJwt } };
+  _test: { dailySetFor, liveWindowFor, dhakaDateStr, dailyLeaderboard, generateVapidKeys, encryptPushPayload, vapidJwt, pickNoRepeat, BANK } };
